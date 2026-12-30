@@ -2,7 +2,9 @@ package com.softify.playback
 
 import com.softify.core.database.SoftifyDatabase
 import com.softify.core.model.AudioLabConfig
+import com.softify.core.model.AudioLabPersistence
 import com.softify.core.model.RepeatMode
+import com.softify.core.model.SessionSnapshot
 import com.softify.core.model.StreamInfo
 import com.softify.core.model.SyncedLyrics
 import com.softify.core.model.Track
@@ -55,13 +57,32 @@ class SoftifyPlaybackController(
     private var prefetchJob: Job? = null
     private var activePlayGen: Long = 0L
     private var lastEngineSeq: Long = 0L
+    private var hasLoadedCurrentStream: Boolean = false
+    private var lastPersistMs: Long = 0L
+
+    private val initialAudioLab = AudioLabPersistence.decode(db.getSetting(KEY_AUDIO_LAB))
+    private val initialSession = SessionSnapshot.decode(db.getSetting(KEY_SESSION))
 
     private val _state = MutableStateFlow(
-        PlaybackUiState(likedIds = db.listLikes().map { it.id }.toSet()),
+        PlaybackUiState(
+            currentTrack = initialSession?.currentTrack,
+            queue = initialSession?.queue ?: emptyList(),
+            currentIndex = initialSession?.currentIndex ?: -1,
+            positionMs = initialSession?.positionMs ?: 0L,
+            durationMs = initialSession?.currentTrack?.durationMs ?: 0L,
+            audioLab = initialAudioLab,
+            likedIds = db.listLikes().map { it.id }.toSet(),
+        ),
     )
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
     init {
+        // Apply saved Audio Lab DSP immediately on startup so effects work before opening Audio Lab
+        engine.applyAudioLab(initialAudioLab)
+        if (initialSession != null) {
+            queueManager.setQueue(initialSession.queue, initialSession.currentIndex)
+            initialSession.currentTrack?.let(::fetchLyricsFor)
+        }
         scope.launch {
             engine.snapshot.collect { snap ->
                 val cur = _state.value
@@ -80,6 +101,11 @@ class SoftifyPlaybackController(
                     durationMs = if (snap.durationMs > 0L) snap.durationMs else cur.durationMs,
                     error = snap.lastError,
                 )
+                val now = System.currentTimeMillis()
+                if (snap.status == EngineStatus.PLAYING && now - lastPersistMs > 5_000L) {
+                    lastPersistMs = now
+                    persistSession()
+                }
             }
         }
     }
@@ -111,15 +137,22 @@ class SoftifyPlaybackController(
         if (cur.isPlaying) {
             engine.pause()
             _state.value = cur.copy(isPlaying = false)
+            persistSession()
         } else if (cur.currentTrack != null) {
-            engine.resume()
-            _state.value = cur.copy(isPlaying = true)
+            if (!hasLoadedCurrentStream) {
+                loadCurrent(resumePosMs = cur.positionMs)
+            } else {
+                engine.resume()
+                _state.value = cur.copy(isPlaying = true)
+            }
         }
     }
 
     fun seekTo(positionMs: Long) {
-        engine.seek(positionMs)
-        _state.value = _state.value.copy(positionMs = positionMs.coerceAtLeast(0L))
+        val target = positionMs.coerceAtLeast(0L)
+        if (hasLoadedCurrentStream) engine.seek(target)
+        _state.value = _state.value.copy(positionMs = target)
+        persistSession()
     }
 
     fun setVolume(vol: Float) {
@@ -159,6 +192,7 @@ class SoftifyPlaybackController(
     fun updateAudioLab(config: AudioLabConfig) {
         engine.applyAudioLab(config)
         _state.value = _state.value.copy(audioLab = config)
+        runCatching { db.setSetting(KEY_AUDIO_LAB, AudioLabPersistence.encode(config)) }
     }
 
     fun setAuditionOriginal(dry: Boolean) {
@@ -278,29 +312,35 @@ class SoftifyPlaybackController(
         }
     }
 
-    private fun loadCurrent() {
+    private fun loadCurrent(resumePosMs: Long = 0L) {
         val track = queueManager.currentTrack ?: return
         val gen = ++activePlayGen
         playJob?.cancel()
         engine.clearNext()
+        hasLoadedCurrentStream = true
         _state.value = _state.value.copy(
             currentTrack = track,
-            positionMs = 0L,
+            positionMs = resumePosMs.coerceAtLeast(0L),
             durationMs = track.durationMs,
             isBuffering = true,
             lyrics = null,
             error = null,
         )
         fetchLyricsFor(track)
+        persistSession()
         playJob = scope.launch {
             val stream = resolver.resolve(track)
             if (gen != activePlayGen) return@launch
             if (stream == null) {
+                hasLoadedCurrentStream = false
                 _state.value = _state.value.copy(isBuffering = false, error = "Stream unavailable")
                 return@launch
             }
             _state.value = _state.value.copy(activeStream = stream)
-            engine.loadAndPlay(stream, track.durationMs)
+            val loaded = engine.loadAndPlay(stream, track.durationMs)
+            if (loaded && resumePosMs > 1_000L) {
+                engine.seek(resumePosMs)
+            }
             db.recordHistory(track)
             prefetchNext()
             ensureAutoplayBuffer(track)
@@ -375,10 +415,27 @@ class SoftifyPlaybackController(
         )
     }
 
+    private fun persistSession() {
+        val q = queueManager.queue
+        if (q.isEmpty()) return
+        val snap = SessionSnapshot(
+            queue = q.take(100),
+            currentIndex = queueManager.currentIndex.coerceIn(0, (q.size.coerceAtMost(100) - 1)),
+            positionMs = _state.value.positionMs.coerceAtLeast(0L),
+        )
+        runCatching { db.setSetting(KEY_SESSION, SessionSnapshot.encode(snap)) }
+    }
+
     fun close() {
+        persistSession()
         playJob?.cancel()
         prefetchJob?.cancel()
         engine.close()
         db.close()
+    }
+
+    companion object {
+        const val KEY_AUDIO_LAB = "audio_lab_config"
+        const val KEY_SESSION = "playback_session"
     }
 }

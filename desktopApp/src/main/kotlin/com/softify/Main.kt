@@ -53,6 +53,7 @@ import com.softify.feature.extras.WrappedDialog
 import com.softify.feature.home.HomeScreen
 import com.softify.feature.library.LibraryScreen
 import com.softify.feature.player.FullScreenPlayerScreen
+import com.softify.feature.playlist.AddToPlaylistDialog
 import com.softify.feature.playlist.PlaylistDetailScreen
 import com.softify.feature.search.SearchScreen
 import com.softify.feature.settings.SettingsScreen
@@ -164,6 +165,7 @@ fun main() = application {
         var showCarMode by remember { mutableStateOf(false) }
         var showScreensaver by remember { mutableStateOf(false) }
         var showWrapped by remember { mutableStateOf(false) }
+        var playlistPickerTrack by remember { mutableStateOf<Track?>(null) }
 
         LaunchedEffect(Unit) {
             controller.setOutputDeviceName(PipeWireDeviceProbe.activeSinkName())
@@ -180,6 +182,22 @@ fun main() = application {
                     history = history,
                     likesCount = likes.size,
                     onDismiss = { showWrapped = false },
+                )
+            }
+            playlistPickerTrack?.let { pickTrack ->
+                AddToPlaylistDialog(
+                    track = pickTrack,
+                    playlists = playlists,
+                    onAddToExisting = { pl, t ->
+                        playlistDao.addTrack(pl.id, t)
+                        playlists = playlistDao.listPlaylists()
+                    },
+                    onCreateAndAdd = { name, t ->
+                        val created = playlistDao.createPlaylist(name)
+                        playlistDao.addTrack(created.id, t)
+                        playlists = playlistDao.listPlaylists()
+                    },
+                    onDismiss = { playlistPickerTrack = null },
                 )
             }
             if (showCarMode) {
@@ -209,6 +227,7 @@ fun main() = application {
                     onSeek = controller::seekTo,
                     onVolume = controller::setVolume,
                     onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
+                    onAddToPlaylist = { playlistPickerTrack = state.currentTrack },
                     onOpenCarMode = { showCarMode = true },
                     onOpenScreensaver = { showScreensaver = true },
                     onOpenArtist = { artist ->

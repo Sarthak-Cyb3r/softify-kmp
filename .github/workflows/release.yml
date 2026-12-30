@@ -1,0 +1,103 @@
+name: Softify KMP Release (Linux + Android)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v5.1.0-kmp.1)'
+        required: true
+        default: 'v5.1.0-kmp.1'
+
+permissions:
+  contents: write
+
+jobs:
+  linux-release:
+    name: Build Linux x64 tar.gz
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libasound2-dev pkg-config libgtk-3-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Rust libsoftify_capi.so
+        run: cargo build --release -p sfy-capi --features cpal-out
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Package Linux tar.gz
+        run: |
+          gradle --no-daemon :desktopApp:test :desktopApp:compileKotlin :desktopApp:jar :desktopApp:copyRuntimeLibs
+          mkdir -p softify-kmp/lib softify-kmp/deps
+          cp target/release/libsoftify_capi.so softify-kmp/lib/
+          cp desktopApp/build/libs/*.jar softify-kmp/deps/
+          cp desktopApp/build/runtime-libs/*.jar softify-kmp/deps/
+          printf '#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec java -Djava.library.path="$DIR/lib" -cp "$DIR/deps/*" com.softify.MainKt "$@"\n' > softify-kmp/softify-kmp
+          chmod +x softify-kmp/softify-kmp
+          tar -czf Softify-KMP-Linux-x64.tar.gz softify-kmp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: Softify-KMP-Linux-x64.tar.gz
+
+  android-release:
+    name: Build Android arm64 APK
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android platform 35, build-tools & NDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMGR="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Build Rust libsoftify_capi.so (arm64-v8a)
+        run: cargo ndk -t arm64-v8a -P 26 -o androidApp/src/main/jniLibs build --release -p sfy-capi --features cpal-out
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build Android APK
+        run: |
+          gradle --no-daemon :androidApp:assembleDebug
+          cp androidApp/build/outputs/apk/debug/*.apk Softify-KMP-Android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: Softify-KMP-Android-arm64.apk
+
+  publish-release:
+    needs: [linux-release, android-release]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "Softify KMP $TAG" --notes "Pure Kotlin + Compose Multiplatform + Rust audio/DSP engine build for Linux x64 and Android arm64."
+          gh release upload "$TAG" artifacts/release-linux/Softify-KMP-Linux-x64.tar.gz artifacts/release-android/Softify-KMP-Android-arm64.apk --repo "${{ github.repository }}" --clobber

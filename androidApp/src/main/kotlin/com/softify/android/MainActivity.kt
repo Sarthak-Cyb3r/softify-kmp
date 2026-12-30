@@ -1,9 +1,15 @@
 package com.softify.android
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +52,7 @@ import com.softify.feature.extras.WrappedDialog
 import com.softify.feature.home.HomeScreen
 import com.softify.feature.library.LibraryScreen
 import com.softify.feature.player.FullScreenPlayerScreen
+import com.softify.feature.playlist.AddToPlaylistDialog
 import com.softify.feature.playlist.PlaylistDetailScreen
 import com.softify.feature.search.SearchScreen
 import com.softify.feature.settings.SettingsScreen
@@ -71,6 +78,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runCatching { initRustAudio(applicationContext) }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
 
         val dbFile = File(filesDir, "softify.db")
         val autoEqCache = File(filesDir, "autoeq_index.md")
@@ -147,9 +159,11 @@ class MainActivity : ComponentActivity() {
             var showCarMode by remember { mutableStateOf(false) }
             var showScreensaver by remember { mutableStateOf(false) }
             var showWrapped by remember { mutableStateOf(false) }
+            var playlistPickerTrack by remember { mutableStateOf<Track?>(null) }
 
             LaunchedEffect(Unit) {
                 controller.setOutputDeviceName(AndroidAudioDeviceProbe.activeOutputName(applicationContext))
+                runCatching { startService(Intent(applicationContext, SoftifyMediaService::class.java)) }
             }
             LaunchedEffect(state.currentTrack, state.likedIds) {
                 likes = db.listLikes()
@@ -162,6 +176,22 @@ class MainActivity : ComponentActivity() {
                         history = history,
                         likesCount = likes.size,
                         onDismiss = { showWrapped = false },
+                    )
+                }
+                playlistPickerTrack?.let { pickTrack ->
+                    AddToPlaylistDialog(
+                        track = pickTrack,
+                        playlists = playlists,
+                        onAddToExisting = { pl, t ->
+                            playlistDao.addTrack(pl.id, t)
+                            playlists = playlistDao.listPlaylists()
+                        },
+                        onCreateAndAdd = { name, t ->
+                            val created = playlistDao.createPlaylist(name)
+                            playlistDao.addTrack(created.id, t)
+                            playlists = playlistDao.listPlaylists()
+                        },
+                        onDismiss = { playlistPickerTrack = null },
                     )
                 }
                 when {
@@ -189,6 +219,7 @@ class MainActivity : ComponentActivity() {
                         onSeek = controller::seekTo,
                         onVolume = controller::setVolume,
                         onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
+                        onAddToPlaylist = { playlistPickerTrack = state.currentTrack },
                         onOpenCarMode = { showCarMode = true },
                         onOpenScreensaver = { showScreensaver = true },
                         onOpenArtist = { artist ->

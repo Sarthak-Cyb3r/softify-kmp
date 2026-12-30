@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -66,6 +67,7 @@ fun FullScreenPlayerScreen(
     onSeek: (Long) -> Unit,
     onVolume: (Float) -> Unit,
     onToggleLike: () -> Unit,
+    onAddToPlaylist: () -> Unit = {},
     onOpenCarMode: () -> Unit = {},
     onOpenScreensaver: () -> Unit = {},
     onOpenArtist: (String) -> Unit = {},
@@ -194,6 +196,9 @@ fun FullScreenPlayerScreen(
                             contentDescription = "Like",
                             tint = if (liked) tokens.accent else Color.White,
                         )
+                    }
+                    IconButton(onClick = onAddToPlaylist) {
+                        Icon(Icons.Rounded.PlaylistAdd, "Add to Playlist", tint = Color.White)
                     }
                     IconButton(onClick = onOpenAudioLab) {
                         Icon(Icons.Rounded.GraphicEq, "Audio Lab", tint = Color.White)
