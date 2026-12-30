@@ -3,7 +3,7 @@
 
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use symphonia::core::io::MediaSource;
 
@@ -185,7 +185,7 @@ pub struct RecoverableRangeSource {
     max_retries: usize,
     cache_start: u64,
     cache_buf: Vec<u8>,
-    ahead: Option<(u64, Receiver<Result<Vec<u8>, FetchError>>)>,
+    ahead: Option<(u64, Mutex<Receiver<Result<Vec<u8>, FetchError>>>)>,
     pub refresh_count: usize,
     pub retry_count: usize,
 }
@@ -236,7 +236,7 @@ impl RecoverableRangeSource {
             let res = fetcher.fetch_range(&url, &headers, next_offset, end);
             let _ = tx.send(res);
         });
-        self.ahead = Some((next_offset, rx));
+        self.ahead = Some((next_offset, Mutex::new(rx)));
     }
 
     fn probe_length(&mut self) -> Result<(), std::io::Error> {
@@ -287,13 +287,15 @@ impl RecoverableRangeSource {
         // Fast path: consume background-prefetched chunk when sequential playback crosses a boundary.
         if let Some((ahead_start, rx)) = self.ahead.take() {
             if ahead_start == offset {
-                if let Ok(Ok(bytes)) = rx.recv() {
-                    if !bytes.is_empty() {
-                        let n = bytes.len();
-                        self.cache_start = offset;
-                        self.cache_buf = bytes;
-                        self.spawn_read_ahead(offset + n as u64);
-                        return Ok(n);
+                if let Ok(guard) = rx.lock() {
+                    if let Ok(Ok(bytes)) = guard.recv() {
+                        if !bytes.is_empty() {
+                            let n = bytes.len();
+                            self.cache_start = offset;
+                            self.cache_buf = bytes;
+                            self.spawn_read_ahead(offset + n as u64);
+                            return Ok(n);
+                        }
                     }
                 }
             }
