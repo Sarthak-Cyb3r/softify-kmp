@@ -69,7 +69,7 @@ class SaavnResolver(
         val cipher = Cipher.getInstance("DES/ECB/PKCS5Padding")
         cipher.init(Cipher.DECRYPT_MODE, desKey)
         val decoded = Base64.getDecoder().decode(enc.trim())
-        return String(cipher.doFinal(decoded), "UTF-8")
+        return String(cipher.doFinal(decoded), StandardCharsets.UTF_8)
     }
 
     private fun unescape(s: String): String = s

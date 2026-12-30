@@ -30,7 +30,7 @@ class KugouProvider(
             .bodyAsText()
         val b64 = HttpClientFactory.json.parseToJsonElement(dlRaw)
             .jsonObject["content"]?.jsonPrimitive?.content ?: return@runCatching null
-        val lrc = String(Base64.getDecoder().decode(b64), "UTF-8")
+        val lrc = String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8)
         val lines = lrcParser.parseLrc(lrc)
         if (lines.isEmpty()) return@runCatching null
         SyncedLyrics(
