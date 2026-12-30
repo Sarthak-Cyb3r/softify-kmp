@@ -59,15 +59,18 @@ android {
     }
 }
 
-// Exclude desktop-only files when compiling the Android target
+// Exclude desktop-only files when compiling the Android target (keep androidApp's own DB files)
 tasks.withType<KotlinCompile>().configureEach {
-    exclude(
-        "com/softify/Main.kt",
-        "com/softify/core/database/SoftifyDatabase.kt",
-        "com/softify/core/database/PlaylistDao.kt",
-        "com/softify/desktop/**",
-        "com/softify/feature/shell/**",
-    )
+    exclude { el ->
+        val p = el.file.absolutePath.replace('\\', '/')
+        p.contains("/desktopApp/") && (
+            p.endsWith("/Main.kt") ||
+                p.endsWith("/SoftifyDatabase.kt") ||
+                p.endsWith("/PlaylistDao.kt") ||
+                p.contains("/desktop/") ||
+                p.contains("/feature/shell/")
+            )
+    }
 }
 
 dependencies {
