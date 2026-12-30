@@ -115,7 +115,7 @@ class RustAudioEngine(
             h,
             cfg.widening3dEnabled,
             cfg.eightDEnabled,
-            cfg.eightDPreset.speedHz,
+            cfg.eightDSpeedHz.coerceIn(0.05f, 0.8f),
             cfg.eightDPreset.depthPct,
             cfg.reverbEnabled,
             cfg.reverbMixPct,

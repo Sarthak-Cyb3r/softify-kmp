@@ -161,6 +161,63 @@ class SoftifyPlaybackController(
         _state.value = _state.value.copy(audioLab = config)
     }
 
+    fun setAuditionOriginal(dry: Boolean) {
+        val cfg = _state.value.audioLab
+        if (dry) {
+            engine.applyAudioLab(
+                cfg.copy(
+                    eqEnabled = false,
+                    widening3dEnabled = false,
+                    eightDEnabled = false,
+                    reverbEnabled = false,
+                    monoEnabled = false,
+                    loudnessContour = false,
+                    crossfeedEnabled = false,
+                    pitchSemitones = 0f,
+                    vocalMode = 0,
+                ),
+            )
+        } else {
+            engine.applyAudioLab(cfg)
+        }
+    }
+
+    fun reorderQueue(from: Int, to: Int) {
+        queueManager.reorder(from, to)
+        syncQueue()
+        prefetchNext()
+    }
+
+    fun removeFromQueue(index: Int) {
+        val wasCurrent = index == queueManager.currentIndex
+        queueManager.removeAt(index)
+        syncQueue()
+        if (wasCurrent) {
+            if (queueManager.currentTrack != null) loadCurrent() else engine.stop()
+        } else {
+            prefetchNext()
+        }
+    }
+
+    fun jumpToQueueIndex(index: Int) {
+        if (queueManager.jumpTo(index) != null) {
+            syncQueue()
+            loadCurrent()
+        }
+    }
+
+    fun clearUpcoming() {
+        queueManager.clearUpcoming()
+        syncQueue()
+        engine.clearNext()
+    }
+
+    fun shuffleUpcoming() {
+        queueManager.shuffleUpcoming()
+        syncQueue()
+        prefetchNext()
+    }
+
     fun skipNext() {
         scope.launch {
             advanceMutex.withLock {

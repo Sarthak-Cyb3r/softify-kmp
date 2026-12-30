@@ -79,6 +79,26 @@ class QueueManager(private val random: Random = Random.Default) {
         return removed
     }
 
+    fun jumpTo(index: Int): Track? {
+        if (index !in _queue.indices) return null
+        currentIndex = index
+        return currentTrack
+    }
+
+    fun clearUpcoming() {
+        if (currentIndex < 0 || currentIndex >= _queue.lastIndex) return
+        _queue.subList(currentIndex + 1, _queue.size).clear()
+    }
+
+    fun shuffleUpcoming() {
+        if (currentIndex < 0 || currentIndex >= _queue.lastIndex - 1) return
+        val upcoming = _queue.subList(currentIndex + 1, _queue.size).toMutableList()
+        upcoming.shuffle(random)
+        for (i in upcoming.indices) {
+            _queue[currentIndex + 1 + i] = upcoming[i]
+        }
+    }
+
     fun toggleShuffle(): Boolean {
         shuffleEnabled = !shuffleEnabled
         val cur = currentTrack ?: return shuffleEnabled

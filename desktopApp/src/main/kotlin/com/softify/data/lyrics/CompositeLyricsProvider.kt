@@ -3,31 +3,55 @@ package com.softify.data.lyrics
 import com.softify.core.model.LyricLine
 import com.softify.core.model.SyncedLyrics
 import com.softify.core.model.Track
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Fetches genuine time-synced lyrics first; never lets plain-only lyrics shadow synced results.
+ * Queries Tier 1 synced providers in parallel, preferring genuine time-synced results,
+ * rejecting duration collisions, and running plain fallback / kinetic pacing only as last resort.
  */
 class CompositeLyricsProvider(
-    private val providers: List<suspend (Track) -> SyncedLyrics?>,
+    private val syncedProviders: List<suspend (Track) -> SyncedLyrics?>,
+    private val fallbackProviders: List<suspend (Track) -> SyncedLyrics?> = emptyList(),
 ) {
-    suspend fun getLyrics(track: Track): SyncedLyrics? {
-        var plainFallback: SyncedLyrics? = null
+    constructor(providers: List<suspend (Track) -> SyncedLyrics?>) : this(providers, emptyList())
+
+    suspend fun getLyrics(track: Track): SyncedLyrics? = coroutineScope {
         val targetSec = track.durationMs / 1000L
-        for (provider in providers) {
-            val res = runCatching { provider(track) }.getOrNull() ?: continue
-            if (res.isSynced && res.lines.isNotEmpty()) {
-                val lastSec = res.lines.last().timestampMs / 1000L
-                if (targetSec > 60L && (lastSec > targetSec + 45L || lastSec < 20L)) {
-                    continue
-                }
-                return res
-            }
+        val tier1 = syncedProviders.map { fn ->
+            async { runCatching { withTimeoutOrNull(4_500L) { fn(track) } }.getOrNull() }
+        }.awaitAll()
+
+        var plainFallback: SyncedLyrics? = null
+        for (res in tier1) {
+            if (res == null) continue
+            if (isValidSynced(res, targetSec)) return@coroutineScope res
             if (plainFallback == null && !res.plainLyrics.isNullOrBlank()) {
                 plainFallback = res
             }
         }
-        val plain = plainFallback ?: return null
-        return synthesizePacedFallback(plain, track.durationMs)
+        if (plainFallback != null) {
+            return@coroutineScope synthesizePacedFallback(plainFallback, track.durationMs)
+        }
+        for (fn in fallbackProviders) {
+            val res = runCatching { withTimeoutOrNull(4_000L) { fn(track) } }.getOrNull() ?: continue
+            if (isValidSynced(res, targetSec)) return@coroutineScope res
+            if (!res.plainLyrics.isNullOrBlank()) {
+                return@coroutineScope synthesizePacedFallback(res, track.durationMs)
+            }
+        }
+        null
+    }
+
+    private fun isValidSynced(res: SyncedLyrics, targetSec: Long): Boolean {
+        if (!res.isSynced || res.lines.isEmpty()) return false
+        if (targetSec > 60L) {
+            val lastSec = res.lines.last().timestampMs / 1000L
+            if (lastSec > targetSec + 45L || lastSec < 20L) return false
+        }
+        return true
     }
 
     private fun synthesizePacedFallback(lyrics: SyncedLyrics, durationMs: Long): SyncedLyrics {

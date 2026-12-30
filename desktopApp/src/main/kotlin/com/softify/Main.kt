@@ -20,22 +20,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.softify.core.database.PlaylistDao
 import com.softify.core.database.SoftifyDatabase
 import com.softify.core.design.SoftifyTheme
+import com.softify.core.model.Playlist
 import com.softify.core.model.Track
 import com.softify.core.native.RustAudioEngine
 import com.softify.core.network.HttpClientFactory
+import com.softify.data.autoeq.AutoEqService
 import com.softify.data.lyrics.CompositeLyricsProvider
+import com.softify.data.lyrics.GeniusProvider
+import com.softify.data.lyrics.KugouProvider
 import com.softify.data.lyrics.LrcLibProvider
+import com.softify.data.lyrics.LyricsPlusProvider
+import com.softify.data.lyrics.NetEaseProvider
+import com.softify.data.lyrics.SaavnLyricsProvider
+import com.softify.data.lyrics.SimpMusicProvider
+import com.softify.data.lyrics.UnisonProvider
 import com.softify.data.resolvers.HybridStreamResolver
 import com.softify.data.resolvers.MonochromeResolver
 import com.softify.data.resolvers.SaavnResolver
 import com.softify.data.resolvers.YtMusicResolver
+import com.softify.data.updater.GitHubReleaseUpdater
+import com.softify.desktop.MprisController
 import com.softify.desktop.PipeWireDeviceProbe
+import com.softify.feature.album.AlbumDetailScreen
+import com.softify.feature.artist.ArtistDetailScreen
 import com.softify.feature.audiolab.AudioLabScreen
+import com.softify.feature.extras.CarModeScreen
+import com.softify.feature.extras.ScreensaverScreen
+import com.softify.feature.extras.WrappedDialog
 import com.softify.feature.home.HomeScreen
 import com.softify.feature.library.LibraryScreen
 import com.softify.feature.player.FullScreenPlayerScreen
+import com.softify.feature.playlist.PlaylistDetailScreen
 import com.softify.feature.search.SearchScreen
 import com.softify.feature.settings.SettingsScreen
 import com.softify.feature.shell.AppDestination
@@ -47,21 +65,46 @@ import kotlinx.coroutines.launch
 
 fun main() = application {
     val db = remember { SoftifyDatabase() }
+    val playlistDao = remember { PlaylistDao() }
     val http = remember { HttpClientFactory.create() }
     val engine = remember { RustAudioEngine() }
-    val ytMusic = remember { YtMusicResolver(http) }
-    val saavn = remember {
-        SaavnResolver(http) { target, title, artists, durMs, album ->
-            engine.matchTrackScore(
-                target.title, target.artist, target.durationMs, target.album.orEmpty(),
-                title, artists, durMs, album,
-            )
-        }
+    val autoEq = remember { AutoEqService(http) }
+    val updater = remember { GitHubReleaseUpdater(http) }
+    val mpris = remember { MprisController() }
+    val scoreMatch: (Track, String, String, Long, String) -> Float = { target, title, artists, durMs, album ->
+        engine.matchTrackScore(
+            target.title, target.artist, target.durationMs, target.album.orEmpty(),
+            title, artists, durMs, album,
+        )
     }
+    val ytMusic = remember { YtMusicResolver(http) }
+    val saavn = remember { SaavnResolver(http, scoreMatch) }
     val monochrome = remember { MonochromeResolver(http) { db.listMonochromeServers() } }
     val resolver = remember { HybridStreamResolver(monochrome, saavn, ytMusic) }
     val lrcLib = remember { LrcLibProvider(http) }
-    val lyricsProvider = remember { CompositeLyricsProvider(listOf(lrcLib::fetch)) }
+    val simpMusic = remember { SimpMusicProvider(http, lrcLib) }
+    val unison = remember { UnisonProvider(http, lrcLib) }
+    val lyricsPlus = remember { LyricsPlusProvider(http) }
+    val netEase = remember { NetEaseProvider(http, lrcLib, scoreMatch) }
+    val kugou = remember { KugouProvider(http, lrcLib) }
+    val saavnLyrics = remember { SaavnLyricsProvider(http, scoreMatch) }
+    val genius = remember { GeniusProvider(http, scoreMatch) }
+    val lyricsProvider = remember {
+        CompositeLyricsProvider(
+            syncedProviders = listOf(
+                lrcLib::fetch,
+                simpMusic::fetch,
+                unison::fetch,
+                lyricsPlus::fetch,
+                netEase::fetch,
+                kugou::fetch,
+            ),
+            fallbackProviders = listOf(
+                saavnLyrics::fetch,
+                genius::fetch,
+            ),
+        )
+    }
     val autoplay = remember {
         AutoplayCoordinator(
             fetchRelated = { seed -> ytMusic.search("${seed.artist} mix", limit = 12) },
@@ -73,6 +116,7 @@ fun main() = application {
     Window(
         onCloseRequest = {
             controller.close()
+            playlistDao.close()
             http.close()
             exitApplication()
         },
@@ -111,6 +155,15 @@ fun main() = application {
         var monochromeServers by remember { mutableStateOf(db.listMonochromeServers()) }
         var likes by remember { mutableStateOf(db.listLikes()) }
         var history by remember { mutableStateOf(db.listHistory()) }
+        var playlists by remember { mutableStateOf(playlistDao.listPlaylists()) }
+        var openPlaylist by remember { mutableStateOf<Playlist?>(null) }
+        var openArtist by remember { mutableStateOf<String?>(null) }
+        var artistTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var openAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var albumTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var showCarMode by remember { mutableStateOf(false) }
+        var showScreensaver by remember { mutableStateOf(false) }
+        var showWrapped by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             controller.setOutputDeviceName(PipeWireDeviceProbe.activeSinkName())
@@ -118,10 +171,31 @@ fun main() = application {
         LaunchedEffect(state.currentTrack, state.likedIds) {
             likes = db.listLikes()
             history = db.listHistory()
+            mpris.publishNowPlaying(state.currentTrack, state.isPlaying)
         }
 
         SoftifyTheme(auroraGlass = auroraGlass) {
-            if (showFullPlayer && state.currentTrack != null) {
+            if (showWrapped) {
+                WrappedDialog(
+                    history = history,
+                    likesCount = likes.size,
+                    onDismiss = { showWrapped = false },
+                )
+            }
+            if (showCarMode) {
+                CarModeScreen(
+                    state = state,
+                    onTogglePlay = controller::togglePlayPause,
+                    onPrev = controller::skipPrevious,
+                    onNext = controller::skipNext,
+                    onClose = { showCarMode = false },
+                )
+            } else if (showScreensaver) {
+                ScreensaverScreen(
+                    state = state,
+                    onDismiss = { showScreensaver = false },
+                )
+            } else if (showFullPlayer && state.currentTrack != null) {
                 FullScreenPlayerScreen(
                     state = state,
                     onClose = { showFullPlayer = false },
@@ -135,14 +209,66 @@ fun main() = application {
                     onSeek = controller::seekTo,
                     onVolume = controller::setVolume,
                     onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
+                    onOpenCarMode = { showCarMode = true },
+                    onOpenScreensaver = { showScreensaver = true },
+                    onOpenArtist = { artist ->
+                        showFullPlayer = false
+                        openArtist = artist
+                        scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                    },
+                    onOpenAlbum = { album, artist ->
+                        showFullPlayer = false
+                        openAlbum = album to artist
+                        scope.launch { albumTracks = ytMusic.search("$album $artist", limit = 20) }
+                    },
+                    onQueueJumpTo = controller::jumpToQueueIndex,
+                    onQueueReorder = controller::reorderQueue,
+                    onQueueRemove = controller::removeFromQueue,
+                    onQueueShuffleUpcoming = controller::shuffleUpcoming,
+                    onQueueClearUpcoming = controller::clearUpcoming,
                 )
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.weight(1f)) {
-                        DesktopSidebar(selected = dest, onSelect = { dest = it })
+                        DesktopSidebar(
+                            selected = dest,
+                            onSelect = {
+                                openPlaylist = null
+                                openArtist = null
+                                openAlbum = null
+                                dest = it
+                            },
+                        )
                         Box(Modifier.weight(1f)) {
-                            when (dest) {
-                                AppDestination.HOME -> HomeScreen(
+                            val activePlaylist = openPlaylist
+                            val activeArtist = openArtist
+                            val activeAlbum = openAlbum
+                            when {
+                                activePlaylist != null -> PlaylistDetailScreen(
+                                    playlist = activePlaylist,
+                                    tracks = playlistDao.listTracks(activePlaylist.id),
+                                    onBack = { openPlaylist = null },
+                                    onPlayAll = controller::playQueue,
+                                    onRemoveTrack = { trackId ->
+                                        playlistDao.removeTrack(activePlaylist.id, trackId)
+                                        playlists = playlistDao.listPlaylists()
+                                        openPlaylist = playlists.find { it.id == activePlaylist.id }
+                                    },
+                                )
+                                activeArtist != null -> ArtistDetailScreen(
+                                    artistName = activeArtist,
+                                    tracks = artistTracks,
+                                    onBack = { openArtist = null },
+                                    onPlayAll = controller::playQueue,
+                                )
+                                activeAlbum != null -> AlbumDetailScreen(
+                                    albumTitle = activeAlbum.first,
+                                    artistName = activeAlbum.second,
+                                    tracks = albumTracks,
+                                    onBack = { openAlbum = null },
+                                    onPlayAll = controller::playQueue,
+                                )
+                                dest == AppDestination.HOME -> HomeScreen(
                                     recentTracks = history,
                                     selectedMood = selectedMood,
                                     onSelectMood = { mood ->
@@ -158,7 +284,7 @@ fun main() = application {
                                     },
                                     onPlayTrack = controller::playSingle,
                                 )
-                                AppDestination.SEARCH -> SearchScreen(
+                                dest == AppDestination.SEARCH -> SearchScreen(
                                     results = searchResults,
                                     isSearching = isSearching,
                                     onSearch = { q ->
@@ -171,13 +297,24 @@ fun main() = application {
                                     onPlayTrack = controller::playSingle,
                                     onAddToQueue = controller::addToQueue,
                                 )
-                                AppDestination.LIBRARY -> LibraryScreen(
+                                dest == AppDestination.LIBRARY -> LibraryScreen(
                                     likes = likes,
                                     history = history,
                                     queue = state.queue,
                                     onPlayTrack = controller::playSingle,
+                                    playlists = playlists,
+                                    onCreatePlaylist = { name ->
+                                        playlistDao.createPlaylist(name)
+                                        playlists = playlistDao.listPlaylists()
+                                    },
+                                    onOpenPlaylist = { openPlaylist = it },
+                                    onDeletePlaylist = { pl ->
+                                        playlistDao.deletePlaylist(pl.id)
+                                        playlists = playlistDao.listPlaylists()
+                                    },
+                                    onOpenWrapped = { showWrapped = true },
                                 )
-                                AppDestination.AUDIO_LAB -> AudioLabScreen(
+                                dest == AppDestination.AUDIO_LAB -> AudioLabScreen(
                                     config = state.audioLab,
                                     monochromeServers = monochromeServers,
                                     onConfigChange = controller::updateAudioLab,
@@ -189,8 +326,10 @@ fun main() = application {
                                         db.removeMonochromeServer(url)
                                         monochromeServers = db.listMonochromeServers()
                                     },
+                                    autoEqService = autoEq,
+                                    onAuditionOriginalChange = controller::setAuditionOriginal,
                                 )
-                                AppDestination.SETTINGS -> SettingsScreen(
+                                dest == AppDestination.SETTINGS -> SettingsScreen(
                                     auroraGlass = auroraGlass,
                                     rustEngineActive = engine.isAvailable,
                                     onToggleAuroraGlass = { enabled ->
@@ -198,6 +337,8 @@ fun main() = application {
                                         db.setSetting("aurora_glass", enabled.toString())
                                     },
                                     onOpenAudioLab = { dest = AppDestination.AUDIO_LAB },
+                                    onCheckUpdates = updater::checkLatest,
+                                    onOpenWrapped = { showWrapped = true },
                                 )
                             }
                         }

@@ -1,0 +1,164 @@
+package com.softify.core.database
+
+import com.softify.core.model.Playlist
+import com.softify.core.model.Track
+import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
+import java.util.UUID
+
+/**
+ * Isolated Playlists DAO sharing the fresh KMP SQLite file.
+ */
+class PlaylistDao(
+    dbFile: File = File(System.getProperty("user.home"), ".softify-kmp/softify.db"),
+) {
+    private val conn: Connection
+
+    init {
+        dbFile.parentFile?.mkdirs()
+        conn = DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}")
+        conn.createStatement().use { st ->
+            st.execute("PRAGMA journal_mode=WAL;")
+            st.execute("PRAGMA foreign_keys=ON;")
+            st.execute(
+                """
+                CREATE TABLE IF NOT EXISTS playlists (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    cover_url TEXT,
+                    created_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            st.execute(
+                """
+                CREATE TABLE IF NOT EXISTS playlist_tracks (
+                    playlist_id TEXT NOT NULL,
+                    track_id TEXT NOT NULL,
+                    source_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    artist TEXT NOT NULL,
+                    album TEXT,
+                    duration_ms INTEGER NOT NULL,
+                    cover_url TEXT,
+                    position INTEGER NOT NULL,
+                    PRIMARY KEY (playlist_id, track_id),
+                    FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+                )
+                """.trimIndent(),
+            )
+        }
+    }
+
+    fun createPlaylist(name: String): Playlist {
+        val clean = name.trim().ifEmpty { "New Playlist" }
+        val id = "pl_${UUID.randomUUID().toString().take(8)}"
+        conn.prepareStatement("INSERT INTO playlists(id, name, created_at) VALUES(?, ?, ?)").use { ps ->
+            ps.setString(1, id)
+            ps.setString(2, clean)
+            ps.setLong(3, System.currentTimeMillis())
+            ps.executeUpdate()
+        }
+        return Playlist(id = id, name = clean)
+    }
+
+    fun renamePlaylist(id: String, name: String) {
+        conn.prepareStatement("UPDATE playlists SET name = ? WHERE id = ?").use { ps ->
+            ps.setString(1, name.trim())
+            ps.setString(2, id)
+            ps.executeUpdate()
+        }
+    }
+
+    fun deletePlaylist(id: String) {
+        conn.prepareStatement("DELETE FROM playlists WHERE id = ?").use { ps ->
+            ps.setString(1, id)
+            ps.executeUpdate()
+        }
+    }
+
+    fun listPlaylists(): List<Playlist> {
+        val out = mutableListOf<Playlist>()
+        conn.createStatement().use { st ->
+            st.executeQuery("SELECT id, name, cover_url FROM playlists ORDER BY created_at DESC").use { rs ->
+                while (rs.next()) {
+                    val id = rs.getString(1)
+                    out.add(
+                        Playlist(
+                            id = id,
+                            name = rs.getString(2),
+                            coverUrl = rs.getString(3),
+                            trackIds = listTracks(id).map { it.id },
+                        ),
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun addTrack(playlistId: String, track: Track) {
+        val nextPos = listTracks(playlistId).size
+        conn.prepareStatement(
+            """
+            INSERT OR IGNORE INTO playlist_tracks
+            (playlist_id, track_id, source_id, title, artist, album, duration_ms, cover_url, position)
+            VALUES(?,?,?,?,?,?,?,?,?)
+            """.trimIndent(),
+        ).use { ps ->
+            ps.setString(1, playlistId)
+            ps.setString(2, track.id)
+            ps.setString(3, track.sourceId)
+            ps.setString(4, track.title)
+            ps.setString(5, track.artist)
+            ps.setString(6, track.album)
+            ps.setLong(7, track.durationMs)
+            ps.setString(8, track.coverUrl)
+            ps.setInt(9, nextPos)
+            ps.executeUpdate()
+        }
+        conn.prepareStatement("UPDATE playlists SET cover_url = COALESCE(cover_url, ?) WHERE id = ?").use { ps ->
+            ps.setString(1, track.coverUrl)
+            ps.setString(2, playlistId)
+            ps.executeUpdate()
+        }
+    }
+
+    fun removeTrack(playlistId: String, trackId: String) {
+        conn.prepareStatement("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?").use { ps ->
+            ps.setString(1, playlistId)
+            ps.setString(2, trackId)
+            ps.executeUpdate()
+        }
+    }
+
+    fun listTracks(playlistId: String): List<Track> {
+        val out = mutableListOf<Track>()
+        conn.prepareStatement(
+            "SELECT track_id, source_id, title, artist, album, duration_ms, cover_url FROM playlist_tracks WHERE playlist_id = ? ORDER BY position ASC",
+        ).use { ps ->
+            ps.setString(1, playlistId)
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    out.add(
+                        Track(
+                            id = rs.getString(1),
+                            sourceId = rs.getString(2),
+                            title = rs.getString(3),
+                            artist = rs.getString(4),
+                            album = rs.getString(5),
+                            durationMs = rs.getLong(6),
+                            coverUrl = rs.getString(7),
+                        ),
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun close() {
+        runCatching { conn.close() }
+    }
+}

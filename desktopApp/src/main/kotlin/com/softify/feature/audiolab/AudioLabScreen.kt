@@ -37,6 +37,7 @@ import com.softify.core.design.AudioLabPalette
 import com.softify.core.model.AudioLabConfig
 import com.softify.core.model.EightDPreset
 import com.softify.core.model.ReverbPreset
+import com.softify.data.autoeq.AutoEqService
 
 @Composable
 fun AudioLabScreen(
@@ -45,6 +46,8 @@ fun AudioLabScreen(
     onConfigChange: (AudioLabConfig) -> Unit,
     onAddServer: (String) -> Unit,
     onRemoveServer: (String) -> Unit,
+    autoEqService: AutoEqService? = null,
+    onAuditionOriginalChange: (Boolean) -> Unit = {},
 ) {
     var serverInput by remember { mutableStateOf("") }
 
@@ -67,34 +70,26 @@ fun AudioLabScreen(
         // 10-Band Equalizer
         item {
             BentoCard(title = "Equalizer", enabled = config.eqEnabled, onToggle = { onConfigChange(config.copy(eqEnabled = it)) }) {
-                val labels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    labels.forEachIndexed { idx, lbl ->
-                        val v = config.eqBandsDb.getOrElse(idx) { 0f }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${lbl}Hz", color = AudioLabPalette.PillInactiveFg, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
-                            Slider(
-                                value = v,
-                                valueRange = -12f..12f,
-                                onValueChange = { nv ->
-                                    val updated = config.eqBandsDb.toMutableList()
-                                    updated[idx] = nv
-                                    onConfigChange(config.copy(eqBandsDb = updated))
-                                },
-                                colors = whiteSliderColors(),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text("%+.1f".format(v), color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
+                EqCurveAndSliders(
+                    enabled = config.eqEnabled,
+                    bandsDb = config.eqBandsDb,
+                    onBandsChange = { updated -> onConfigChange(config.copy(eqBandsDb = updated)) },
+                    onAuditionOriginalChange = onAuditionOriginalChange,
+                    autoEqService = autoEqService,
+                )
             }
         }
 
         // 3D Sims / Spatial Widening
         item {
-            BentoCard(title = "3D Spatial Widening", enabled = config.widening3dEnabled, onToggle = { onConfigChange(config.copy(widening3dEnabled = it)) }) {
-                Text("Mid/side stereo soundstage expansion", color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
+            BentoCard(title = "3D Sims", enabled = config.widening3dEnabled, onToggle = { onConfigChange(config.copy(widening3dEnabled = it)) }) {
+                ThreeDSimsCubeCanvas(enabled = config.widening3dEnabled, widthPct = config.spatialWidthPct)
+                Slider(
+                    value = config.spatialWidthPct.toFloat(),
+                    valueRange = 0f..100f,
+                    onValueChange = { onConfigChange(config.copy(spatialWidthPct = it.toInt())) },
+                    colors = whiteSliderColors(),
+                )
             }
         }
 
@@ -138,17 +133,35 @@ fun AudioLabScreen(
         item {
             BentoCard(title = "8D Audio", enabled = config.eightDEnabled, onToggle = { onConfigChange(config.copy(eightDEnabled = it)) }) {
                 Text("Rotating spatial sound that moves around you", color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
+                EightDOrbitCanvas(enabled = config.eightDEnabled, speedHz = config.eightDSpeedHz)
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (preset in EightDPreset.entries) {
                         PillButton(
                             label = preset.name.lowercase().replaceFirstChar { it.uppercase() },
                             active = config.eightDPreset == preset,
-                            onClick = { onConfigChange(config.copy(eightDPreset = preset)) },
+                            onClick = { onConfigChange(config.copy(eightDPreset = preset, eightDSpeedHz = preset.speedHz)) },
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Rotation speed", color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
+                    Text("%.2f Hz".format(config.eightDSpeedHz), color = Color.White, fontSize = 12.sp)
+                }
+                Slider(
+                    value = config.eightDSpeedHz,
+                    valueRange = 0.05f..0.5f,
+                    onValueChange = { onConfigChange(config.copy(eightDSpeedHz = it)) },
+                    colors = whiteSliderColors(),
+                )
             }
+        }
+
+        // Dolby Atmos, Crossfeed, Loudness, Pitch Shift, Vocal Separator
+        item {
+            DolbyAndExtrasCards(config = config, onConfigChange = onConfigChange)
         }
 
         // Audio Crossfade / Crossmix

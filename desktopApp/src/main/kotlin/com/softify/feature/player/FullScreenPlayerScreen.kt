@@ -18,12 +18,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -32,8 +35,14 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,28 +66,65 @@ fun FullScreenPlayerScreen(
     onSeek: (Long) -> Unit,
     onVolume: (Float) -> Unit,
     onToggleLike: () -> Unit,
+    onOpenCarMode: () -> Unit = {},
+    onOpenScreensaver: () -> Unit = {},
+    onOpenArtist: (String) -> Unit = {},
+    onOpenAlbum: (String, String) -> Unit = { _, _ -> },
+    onQueueJumpTo: (Int) -> Unit = {},
+    onQueueReorder: (Int, Int) -> Unit = { _, _ -> },
+    onQueueRemove: (Int) -> Unit = {},
+    onQueueShuffleUpcoming: () -> Unit = {},
+    onQueueClearUpcoming: () -> Unit = {},
 ) {
     val tokens = SoftifyTokens.current
     val track = state.currentTrack
     val dur = state.durationMs.coerceAtLeast(1L)
     val liked = track != null && track.id in state.likedIds
+    var showQueue by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1A1014), tokens.background),
-                ),
-            )
-            .padding(28.dp),
+            .background(tokens.background),
     ) {
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier.align(Alignment.TopEnd),
-        ) {
-            Icon(Icons.Rounded.Close, "Close", tint = tokens.textPrimary)
+        if (!track?.coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = track?.coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(64.dp)
+                    .alpha(0.28f),
+            )
         }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0x991A1014), tokens.background.copy(alpha = 0.88f)),
+                    ),
+                )
+                .padding(28.dp),
+        ) {
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = onOpenCarMode) {
+                    Icon(Icons.Rounded.DirectionsCar, "Car Mode", tint = tokens.textPrimary)
+                }
+                IconButton(onClick = onOpenScreensaver) {
+                    Icon(Icons.Rounded.NightlightRound, "Screensaver", tint = tokens.textPrimary)
+                }
+                IconButton(onClick = { showQueue = !showQueue }) {
+                    Icon(Icons.Rounded.QueueMusic, "Queue", tint = if (showQueue) tokens.accent else tokens.textPrimary)
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Rounded.Close, "Close", tint = tokens.textPrimary)
+                }
+            }
 
         Row(
             modifier = Modifier.fillMaxSize().padding(top = 24.dp),
@@ -125,7 +171,22 @@ fun FullScreenPlayerScreen(
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(enabled = !track?.artist.isNullOrBlank()) {
+                                track?.artist?.let(onOpenArtist)
+                            },
                         )
+                        if (!track?.album.isNullOrBlank()) {
+                            Text(
+                                text = track?.album.orEmpty(),
+                                color = tokens.textMuted,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable {
+                                    onOpenAlbum(track?.album.orEmpty(), track?.artist.orEmpty())
+                                },
+                            )
+                        }
                     }
                     IconButton(onClick = onToggleLike) {
                         Icon(
@@ -218,6 +279,20 @@ fun FullScreenPlayerScreen(
                     onSeek = onSeek,
                 )
             }
+        }
+        }
+        if (showQueue) {
+            QueueSheet(
+                queue = state.queue,
+                currentIndex = state.currentIndex,
+                onJumpTo = onQueueJumpTo,
+                onReorder = onQueueReorder,
+                onRemove = onQueueRemove,
+                onShuffleUpcoming = onQueueShuffleUpcoming,
+                onClearUpcoming = onQueueClearUpcoming,
+                onClose = { showQueue = false },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
         }
     }
 }
