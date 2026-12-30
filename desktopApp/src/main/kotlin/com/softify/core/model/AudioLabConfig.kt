@@ -4,10 +4,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class ReverbPreset(val mixPct: Int, val roomPct: Int, val dampPct: Int) {
-    ROOM(40, 45, 55),
-    STUDIO(32, 35, 65),
-    BATHROOM(68, 70, 30),
-    HALL(75, 88, 40),
+    ROOM(30, 45, 55),
+    STUDIO(22, 35, 65),
+    BATHROOM(42, 70, 30),
+    PLATE(36, 58, 42),
+    HALL(56, 88, 40),
+    DREAMY(72, 95, 25),
 }
 
 @Serializable

@@ -239,16 +239,7 @@ private fun LabCard(
                     Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(subtitle, color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
                 }
-                Switch(
-                    checked = checked,
-                    onCheckedChange = onToggle,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = Color.White,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = AudioLabPalette.Well,
-                    ),
-                )
+                WhitePillToggle(checked = checked, onCheckedChange = onToggle)
             }
             if (content != null) {
                 Spacer(Modifier.height(10.dp))

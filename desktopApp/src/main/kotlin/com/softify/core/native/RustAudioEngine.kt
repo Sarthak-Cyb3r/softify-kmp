@@ -35,6 +35,13 @@ data class EngineSnapshot(
     val lastError: String? = null,
 )
 
+data class EngineTelemetry(
+    val bpm: Float = 0f,
+    val vocalPct: Int = 0,
+    val beat: Float = 0f,
+    val bitPerfect: Boolean = false,
+)
+
 /**
  * Single-source-of-truth Kotlin wrapper over Rust `sfy-audio` (`libsoftify_capi.so`).
  * Zero duplicate audio/DSP logic lives in Kotlin.
@@ -114,6 +121,7 @@ class RustAudioEngine(
         l.sfy_audio_set_spatial_config(
             h,
             cfg.widening3dEnabled,
+            cfg.spatialWidthPct.coerceIn(0, 100),
             cfg.eightDEnabled,
             cfg.eightDSpeedHz.coerceIn(0.05f, 0.8f),
             cfg.eightDPreset.depthPct,
@@ -140,6 +148,26 @@ class RustAudioEngine(
             cfg.instrumentalLevelPct,
         )
         l.sfy_audio_set_mix_config(h, cfg.gapless, cfg.crossfadeMs)
+    }
+
+    fun readTelemetry(): EngineTelemetry? {
+        val h = handle ?: return null
+        val l = lib ?: return null
+        val ptr = l.sfy_audio_get_telemetry_json(h) ?: return null
+        return try {
+            val raw = ptr.getString(0)
+            val obj = json.parseToJsonElement(raw).jsonObject
+            EngineTelemetry(
+                bpm = obj["bpm"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f,
+                vocalPct = ((obj["vocal"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f) * 100f).toInt().coerceIn(0, 100),
+                beat = obj["beat"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f,
+                bitPerfect = obj["bit_perfect"]?.jsonPrimitive?.content == "true",
+            )
+        } catch (_: Throwable) {
+            null
+        } finally {
+            l.sfy_audio_free_string(ptr)
+        }
     }
 
     fun matchTrackScore(

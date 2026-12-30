@@ -283,6 +283,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     onPlayTrack = controller::playSingle,
+                                    onOpenAudioLab = { tab = MobileTab.AUDIO_LAB },
+                                    onOpenWrapped = { showWrapped = true },
                                 )
                                 tab == MobileTab.SEARCH -> SearchScreen(
                                     results = searchResults,
@@ -328,6 +330,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     autoEqService = autoEq,
                                     onAuditionOriginalChange = controller::setAuditionOriginal,
+                                    telemetry = remember(state.positionMs / 2000L) { engine.readTelemetry() },
                                 )
                                 tab == MobileTab.SETTINGS -> SettingsScreen(
                                     auroraGlass = auroraGlass,

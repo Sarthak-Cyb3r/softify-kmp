@@ -1,6 +1,7 @@
 package com.softify.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -259,22 +261,35 @@ fun FullScreenPlayerScreen(
                 Spacer(Modifier.height(12.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(0.6f),
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x28FFFFFF))
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Icon(Icons.Rounded.Headphones, null, tint = tokens.textSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
+                    IconButton(onClick = { showQueue = !showQueue }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.QueueMusic, "Queue", tint = if (showQueue) tokens.accent else Color.White, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(onClick = onOpenAudioLab, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.GraphicEq, "Audio Lab", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.PlaylistAdd, "Playlist", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(onClick = onOpenCarMode, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Repeat, "Car Mode", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(Icons.Rounded.Headphones, null, tint = tokens.textSecondary, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(state.outputDeviceName, color = tokens.textSecondary, fontSize = 12.sp, maxLines = 1)
                 }
-                Slider(
-                    value = state.volume,
-                    onValueChange = onVolume,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = tokens.surfaceHighlight,
-                    ),
-                    modifier = Modifier.fillMaxWidth(0.7f),
-                )
             }
 
             Box(modifier = Modifier.weight(1.1f).fillMaxSize()) {

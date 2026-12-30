@@ -257,6 +257,17 @@ fun main() = application {
                                 openAlbum = null
                                 dest = it
                             },
+                            playlists = playlists,
+                            onOpenPlaylist = { pl ->
+                                openArtist = null
+                                openAlbum = null
+                                openPlaylist = pl
+                            },
+                            onQuickCreatePlaylist = {
+                                val created = playlistDao.createPlaylist("Playlist ${playlists.size + 1}")
+                                playlists = playlistDao.listPlaylists()
+                                openPlaylist = created
+                            },
                         )
                         Box(Modifier.weight(1f)) {
                             val activePlaylist = openPlaylist
@@ -302,6 +313,8 @@ fun main() = application {
                                         }
                                     },
                                     onPlayTrack = controller::playSingle,
+                                    onOpenAudioLab = { dest = AppDestination.AUDIO_LAB },
+                                    onOpenWrapped = { showWrapped = true },
                                 )
                                 dest == AppDestination.SEARCH -> SearchScreen(
                                     results = searchResults,
@@ -347,6 +360,7 @@ fun main() = application {
                                     },
                                     autoEqService = autoEq,
                                     onAuditionOriginalChange = controller::setAuditionOriginal,
+                                    telemetry = remember(state.positionMs / 2000L) { engine.readTelemetry() },
                                 )
                                 dest == AppDestination.SETTINGS -> SettingsScreen(
                                     auroraGlass = auroraGlass,
@@ -373,6 +387,7 @@ fun main() = application {
                         onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
                         onToggleShuffle = controller::toggleShuffle,
                         onCycleRepeat = controller::cycleRepeatMode,
+                        onOpenAudioLab = { dest = AppDestination.AUDIO_LAB },
                     )
                 }
             }

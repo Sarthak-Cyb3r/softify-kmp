@@ -61,6 +61,7 @@ interface SoftifyNativeLibrary : Library {
     fun sfy_audio_set_spatial_config(
         handle: Pointer,
         wideningEnabled: Boolean,
+        widening3dPct: Int,
         eightDEnabled: Boolean,
         eightDSpeedHz: Float,
         eightDDepthPct: Int,

@@ -41,7 +41,7 @@ jobs:
           cp target/release/libsoftify_capi.so softify-kmp/lib/
           cp desktopApp/build/libs/*.jar softify-kmp/deps/
           cp desktopApp/build/runtime-libs/*.jar softify-kmp/deps/
-          printf '#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec java -Djava.library.path="$DIR/lib" -cp "$DIR/deps/*" com.softify.MainKt "$@"\n' > softify-kmp/softify-kmp
+          printf '#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec java -Djava.library.path="$DIR/lib" -Djna.library.path="$DIR/lib" -cp "$DIR/deps/*" com.softify.MainKt "$@"\n' > softify-kmp/softify-kmp
           chmod +x softify-kmp/softify-kmp
           tar -czf Softify-KMP-Linux-x64.tar.gz softify-kmp
       - uses: actions/upload-artifact@v4
