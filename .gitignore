@@ -1,0 +1,9 @@
+target/
+**/build/
+.gradle/
+.idea/
+*.iml
+dist/
+*.sqlite
+*.db
+DESIGN.md
