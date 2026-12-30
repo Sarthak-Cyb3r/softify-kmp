@@ -176,12 +176,7 @@ fn build_candidate(
 }
 
 #[cfg(target_os = "android")]
-#[no_mangle]
-pub extern "C" fn Java_com_softify_softify_MainActivity_initRustAudio(
-    env: jni::JNIEnv,
-    _class: jni::objects::JObject,
-    context: jni::objects::JObject,
-) {
+fn init_android_ndk_context(env: jni::JNIEnv, context: jni::objects::JObject) {
     use std::sync::Once;
     static INIT: Once = Once::new();
     INIT.call_once(|| {
@@ -197,6 +192,26 @@ pub extern "C" fn Java_com_softify_softify_MainActivity_initRustAudio(
             }
         }
     });
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_com_softify_softify_MainActivity_initRustAudio(
+    env: jni::JNIEnv,
+    _class: jni::objects::JObject,
+    context: jni::objects::JObject,
+) {
+    init_android_ndk_context(env, context);
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_com_softify_android_MainActivity_initRustAudio(
+    env: jni::JNIEnv,
+    _class: jni::objects::JObject,
+    context: jni::objects::JObject,
+) {
+    init_android_ndk_context(env, context);
 }
 
 // ============================================================================

@@ -18,10 +18,10 @@ class UnisonProvider(
 ) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
         val params = buildList {
-            add("s=${URLEncoder.encode(track.title, StandardCharsets.UTF_8)}")
-            add("a=${URLEncoder.encode(track.artist.split(',').first().trim(), StandardCharsets.UTF_8)}")
+            add("s=${URLEncoder.encode(track.title, "UTF-8")}")
+            add("a=${URLEncoder.encode(track.artist.split(',').first().trim(), "UTF-8")}")
             if (!track.album.isNullOrBlank()) {
-                add("al=${URLEncoder.encode(track.album, StandardCharsets.UTF_8)}")
+                add("al=${URLEncoder.encode(track.album, "UTF-8")}")
             }
             if (track.durationMs > 0L) add("d=${track.durationMs / 1000L}")
             track.videoId?.let { add("v=$it") }

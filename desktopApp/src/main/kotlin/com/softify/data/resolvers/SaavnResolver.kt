@@ -24,7 +24,7 @@ class SaavnResolver(
 
     suspend fun resolve(track: Track): StreamInfo? = runCatching {
         val primaryArtist = track.artist.split(',', '&', '/').firstOrNull()?.trim().orEmpty()
-        val q = URLEncoder.encode("${track.title} $primaryArtist".trim(), StandardCharsets.UTF_8)
+        val q = URLEncoder.encode("${track.title} $primaryArtist".trim(), "UTF-8")
         val url = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&n=8&p=1&q=$q"
         val raw = http.get(url) {
             header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
@@ -69,7 +69,7 @@ class SaavnResolver(
         val cipher = Cipher.getInstance("DES/ECB/PKCS5Padding")
         cipher.init(Cipher.DECRYPT_MODE, desKey)
         val decoded = Base64.getDecoder().decode(enc.trim())
-        return String(cipher.doFinal(decoded), StandardCharsets.UTF_8)
+        return String(cipher.doFinal(decoded), "UTF-8")
     }
 
     private fun unescape(s: String): String = s

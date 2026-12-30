@@ -22,7 +22,7 @@ class SaavnLyricsProvider(
 ) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
         val primary = track.artist.split(',', '&', '/').firstOrNull()?.trim().orEmpty()
-        val q = URLEncoder.encode("${track.title} $primary".trim(), StandardCharsets.UTF_8)
+        val q = URLEncoder.encode("${track.title} $primary".trim(), "UTF-8")
         val searchRaw = http.get("https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=web6dot0&n=8&p=1&q=$q") {
             header("User-Agent", "Mozilla/5.0")
         }.bodyAsText()

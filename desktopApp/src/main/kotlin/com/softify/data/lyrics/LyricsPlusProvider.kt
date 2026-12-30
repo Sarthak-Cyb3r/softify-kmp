@@ -17,8 +17,8 @@ import java.nio.charset.StandardCharsets
 
 class LyricsPlusProvider(private val http: HttpClient) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
-        val t = URLEncoder.encode(track.title, StandardCharsets.UTF_8)
-        val a = URLEncoder.encode(track.artist.split(',').first().trim(), StandardCharsets.UTF_8)
+        val t = URLEncoder.encode(track.title, "UTF-8")
+        val a = URLEncoder.encode(track.artist.split(',').first().trim(), "UTF-8")
         val d = if (track.durationMs > 0L) "&duration=${track.durationMs / 1000L}" else ""
         val url = "https://lyricsplus.prjktla.workers.dev/v2/lyrics/get?title=$t&artist=$a$d"
         val raw = http.get(url) { header("User-Agent", "Softify-KMP/5.1") }.bodyAsText()

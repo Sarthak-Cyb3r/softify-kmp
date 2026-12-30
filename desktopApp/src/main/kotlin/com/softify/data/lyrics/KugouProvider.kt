@@ -18,7 +18,7 @@ class KugouProvider(
     private val lrcParser: LrcLibProvider,
 ) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
-        val kw = URLEncoder.encode("${track.title} ${track.artist.split(',').first().trim()}", StandardCharsets.UTF_8)
+        val kw = URLEncoder.encode("${track.title} ${track.artist.split(',').first().trim()}", "UTF-8")
         val dur = track.durationMs.coerceAtLeast(0L)
         val searchRaw = http.get("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=$kw&duration=$dur")
             .bodyAsText()
@@ -30,7 +30,7 @@ class KugouProvider(
             .bodyAsText()
         val b64 = HttpClientFactory.json.parseToJsonElement(dlRaw)
             .jsonObject["content"]?.jsonPrimitive?.content ?: return@runCatching null
-        val lrc = String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8)
+        val lrc = String(Base64.getDecoder().decode(b64), "UTF-8")
         val lines = lrcParser.parseLrc(lrc)
         if (lines.isEmpty()) return@runCatching null
         SyncedLyrics(

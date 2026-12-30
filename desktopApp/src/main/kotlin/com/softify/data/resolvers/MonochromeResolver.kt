@@ -22,7 +22,7 @@ class MonochromeResolver(
     suspend fun resolve(track: Track): StreamInfo? {
         val servers = serversProvider()
         if (servers.isEmpty()) return null
-        val q = URLEncoder.encode("${track.title} ${track.artist.split(',').first()}", StandardCharsets.UTF_8)
+        val q = URLEncoder.encode("${track.title} ${track.artist.split(',').first()}", "UTF-8")
         for (base in servers) {
             val cleanBase = base.trimEnd('/')
             val info = runCatching {

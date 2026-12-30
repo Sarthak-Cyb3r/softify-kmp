@@ -50,7 +50,7 @@ jobs:
 
       - name: Run Kotlin Adversarial Tests & Build Desktop Bundle
         run: |
-          gradle --no-daemon test :desktopApp:compileKotlin :desktopApp:jar :desktopApp:copyRuntimeLibs
+          gradle --no-daemon :desktopApp:test :desktopApp:compileKotlin :desktopApp:jar :desktopApp:copyRuntimeLibs
           mkdir -p dist/lib dist/deps
           cp target/release/libsoftify_capi.so dist/lib/
           cp desktopApp/build/libs/*.jar dist/deps/

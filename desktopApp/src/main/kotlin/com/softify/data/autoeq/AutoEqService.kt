@@ -30,9 +30,9 @@ class AutoEqService(
 
     suspend fun fetchProfile(entry: AutoEqEntry): List<Float>? = runCatching {
         val encoded = entry.path.split('/').joinToString("/") {
-            URLEncoder.encode(it, StandardCharsets.UTF_8).replace("+", "%20")
+            URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
-        val modelName = URLEncoder.encode(entry.name, StandardCharsets.UTF_8).replace("+", "%20")
+        val modelName = URLEncoder.encode(entry.name, "UTF-8").replace("+", "%20")
         val url = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/$encoded/$modelName%20ParametricEQ.txt"
         val txt = http.get(url).bodyAsText()
         parseParametricEqTo10Band(txt)

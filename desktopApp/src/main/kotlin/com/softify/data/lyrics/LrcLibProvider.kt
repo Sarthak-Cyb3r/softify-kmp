@@ -19,8 +19,8 @@ class LrcLibProvider(private val http: HttpClient) {
 
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
         val artist = track.artist.split(',', '&', '/').firstOrNull()?.trim().orEmpty()
-        val qTitle = URLEncoder.encode(track.title, StandardCharsets.UTF_8)
-        val qArtist = URLEncoder.encode(artist, StandardCharsets.UTF_8)
+        val qTitle = URLEncoder.encode(track.title, "UTF-8")
+        val qArtist = URLEncoder.encode(artist, "UTF-8")
         val url = "https://lrclib.net/api/search?track_name=$qTitle&artist_name=$qArtist"
         val raw = http.get(url) { header("User-Agent", "Softify-KMP/5.1") }.bodyAsText()
         val arr = HttpClientFactory.json.parseToJsonElement(raw).jsonArray

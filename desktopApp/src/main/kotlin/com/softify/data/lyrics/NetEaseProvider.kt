@@ -20,7 +20,7 @@ class NetEaseProvider(
     private val scoreMatch: (Track, String, String, Long, String) -> Float,
 ) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
-        val q = URLEncoder.encode("${track.title} ${track.artist.split(',').first().trim()}", StandardCharsets.UTF_8)
+        val q = URLEncoder.encode("${track.title} ${track.artist.split(',').first().trim()}", "UTF-8")
         val searchRaw = http.get("https://music.163.com/api/search/get/web?type=1&limit=6&s=$q") {
             header("User-Agent", "Mozilla/5.0")
             header("Referer", "https://music.163.com/")

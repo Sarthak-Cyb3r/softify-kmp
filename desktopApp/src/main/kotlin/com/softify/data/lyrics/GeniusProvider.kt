@@ -22,7 +22,7 @@ class GeniusProvider(
 ) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {
         val primary = track.artist.split(',', '&', '/').firstOrNull()?.trim().orEmpty()
-        val q = URLEncoder.encode("${track.title} $primary".trim(), StandardCharsets.UTF_8)
+        val q = URLEncoder.encode("${track.title} $primary".trim(), "UTF-8")
         val raw = http.get("https://genius.com/api/search/multi?q=$q") {
             header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
         }.bodyAsText()

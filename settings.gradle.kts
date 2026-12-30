@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "softify-kmp"
 include(":desktopApp")
+include(":androidApp")
