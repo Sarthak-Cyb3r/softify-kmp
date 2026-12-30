@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,9 @@ import com.softify.core.model.EightDPreset
 import com.softify.core.model.ReverbPreset
 import com.softify.core.native.EngineTelemetry
 import com.softify.data.autoeq.AutoEqService
+import com.softify.data.resolvers.ServerProbeResult
+import com.softify.data.resolvers.ServerProbeStatus
+import kotlinx.coroutines.launch
 
 private enum class LabPage(val label: String) {
     HUB("Hub"),
@@ -74,9 +78,12 @@ fun AudioLabScreen(
     autoEqService: AutoEqService? = null,
     onAuditionOriginalChange: (Boolean) -> Unit = {},
     telemetry: EngineTelemetry? = null,
+    onProbeServer: (suspend (String) -> ServerProbeResult)? = null,
 ) {
     var page by remember { mutableStateOf(LabPage.HUB) }
     var serverInput by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var probeResults by remember { mutableStateOf<Map<String, ServerProbeResult>>(emptyMap()) }
 
     Column(
         modifier = Modifier
@@ -311,8 +318,43 @@ fun AudioLabScreen(
                                     )
                                 }
                                 monochromeServers.forEach { url ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(url, color = Color.White, fontSize = 12.sp)
+                                    val probe = probeResults[url]
+                                    val statusLabel = when (probe?.status) {
+                                        ServerProbeStatus.REACHABLE -> "OK · ${probe.latencyMs}ms"
+                                        ServerProbeStatus.AUTH_REQUIRED -> "AUTH"
+                                        ServerProbeStatus.RATE_LIMITED -> "429"
+                                        ServerProbeStatus.UNREACHABLE -> "DOWN"
+                                        null -> if (onProbeServer != null) "Probe" else ""
+                                    }
+                                    val statusColor = when (probe?.status) {
+                                        ServerProbeStatus.REACHABLE -> Color(0xFF4ADE80)
+                                        ServerProbeStatus.AUTH_REQUIRED -> Color(0xFFFACC15)
+                                        ServerProbeStatus.RATE_LIMITED -> Color(0xFFFB923C)
+                                        ServerProbeStatus.UNREACHABLE -> Color(0xFFFB7185)
+                                        null -> AudioLabPalette.PillInactiveFg
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(url, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                        if (statusLabel.isNotEmpty() && onProbeServer != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(statusColor.copy(alpha = 0.16f))
+                                                    .clickable {
+                                                        scope.launch {
+                                                            val res = onProbeServer(url)
+                                                            probeResults = probeResults + (url to res)
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            ) {
+                                                Text(statusLabel, color = statusColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                         PillButton(label = "Remove", active = false, onClick = { onRemoveServer(url) })
                                     }
                                 }

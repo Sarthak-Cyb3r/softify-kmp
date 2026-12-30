@@ -57,6 +57,7 @@ fun DesktopSidebar(
     playlists: List<Playlist> = emptyList(),
     onOpenPlaylist: (Playlist) -> Unit = {},
     onQuickCreatePlaylist: () -> Unit = {},
+    onShowShortcuts: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tokens = SoftifyTokens.current
@@ -195,10 +196,11 @@ fun DesktopSidebar(
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF0D0D10))
                     .border(1.dp, Color(0x12FFFFFF), RoundedCornerShape(10.dp))
+                    .clickable { onShowShortcuts() }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 Text(
-                    text = "Space Play · ← → Skip",
+                    text = "Space Play · ← → Skip · F1 Keys",
                     color = tokens.textMuted,
                     fontSize = 11.sp,
                     maxLines = 1,

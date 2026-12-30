@@ -39,9 +39,11 @@ import com.softify.data.lyrics.SimpMusicProvider
 import com.softify.data.lyrics.UnisonProvider
 import com.softify.data.resolvers.HybridStreamResolver
 import com.softify.data.resolvers.MonochromeResolver
+import com.softify.data.resolvers.MonochromeServerProbe
 import com.softify.data.resolvers.SaavnResolver
 import com.softify.data.resolvers.YtMusicResolver
 import com.softify.data.updater.GitHubReleaseUpdater
+import com.softify.desktop.KeyboardShortcutsDialog
 import com.softify.desktop.MprisController
 import com.softify.desktop.PipeWireDeviceProbe
 import com.softify.feature.album.AlbumDetailScreen
@@ -165,6 +167,7 @@ fun main() = application {
         var showCarMode by remember { mutableStateOf(false) }
         var showScreensaver by remember { mutableStateOf(false) }
         var showWrapped by remember { mutableStateOf(false) }
+        var showShortcuts by remember { mutableStateOf(false) }
         var playlistPickerTrack by remember { mutableStateOf<Track?>(null) }
 
         LaunchedEffect(Unit) {
@@ -177,6 +180,9 @@ fun main() = application {
         }
 
         SoftifyTheme(auroraGlass = auroraGlass) {
+            if (showShortcuts) {
+                KeyboardShortcutsDialog(onDismiss = { showShortcuts = false })
+            }
             if (showWrapped) {
                 WrappedDialog(
                     history = history,
@@ -268,6 +274,7 @@ fun main() = application {
                                 playlists = playlistDao.listPlaylists()
                                 openPlaylist = created
                             },
+                            onShowShortcuts = { showShortcuts = true },
                         )
                         Box(Modifier.weight(1f)) {
                             val activePlaylist = openPlaylist
@@ -328,12 +335,14 @@ fun main() = application {
                                     },
                                     onPlayTrack = controller::playSingle,
                                     onAddToQueue = controller::addToQueue,
+                                    onAddToPlaylist = { playlistPickerTrack = it },
                                 )
                                 dest == AppDestination.LIBRARY -> LibraryScreen(
                                     likes = likes,
                                     history = history,
                                     queue = state.queue,
                                     onPlayTrack = controller::playSingle,
+                                    onPlayAll = controller::playQueue,
                                     playlists = playlists,
                                     onCreatePlaylist = { name ->
                                         playlistDao.createPlaylist(name)
@@ -361,6 +370,7 @@ fun main() = application {
                                     autoEqService = autoEq,
                                     onAuditionOriginalChange = controller::setAuditionOriginal,
                                     telemetry = remember(state.positionMs / 2000L) { engine.readTelemetry() },
+                                    onProbeServer = { url -> MonochromeServerProbe.probe(http, url) },
                                 )
                                 dest == AppDestination.SETTINGS -> SettingsScreen(
                                     auroraGlass = auroraGlass,

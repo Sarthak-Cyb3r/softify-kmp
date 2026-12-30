@@ -40,6 +40,7 @@ import com.softify.data.lyrics.SimpMusicProvider
 import com.softify.data.lyrics.UnisonProvider
 import com.softify.data.resolvers.HybridStreamResolver
 import com.softify.data.resolvers.MonochromeResolver
+import com.softify.data.resolvers.MonochromeServerProbe
 import com.softify.data.resolvers.SaavnResolver
 import com.softify.data.resolvers.YtMusicResolver
 import com.softify.data.updater.GitHubReleaseUpdater
@@ -331,6 +332,7 @@ class MainActivity : ComponentActivity() {
                                     autoEqService = autoEq,
                                     onAuditionOriginalChange = controller::setAuditionOriginal,
                                     telemetry = remember(state.positionMs / 2000L) { engine.readTelemetry() },
+                                    onProbeServer = { url -> MonochromeServerProbe.probe(http, url) },
                                 )
                                 tab == MobileTab.SETTINGS -> SettingsScreen(
                                     auroraGlass = auroraGlass,
@@ -350,6 +352,7 @@ class MainActivity : ComponentActivity() {
                             onOpenFullPlayer = { showFullPlayer = true },
                             onTogglePlay = controller::togglePlayPause,
                             onNext = controller::skipNext,
+                            onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
                         )
                         MobileBottomNav(
                             selected = tab,
