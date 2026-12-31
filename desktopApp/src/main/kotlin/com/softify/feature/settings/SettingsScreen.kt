@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -630,11 +631,14 @@ private fun SoftifyMemberTicket(
             Text(
                 text = "SOFTIFY",
                 color = Color(0xFFD4D4DC),
-                fontSize = 11.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 2.6.sp,
-                modifier = Modifier.rotate(-90f),
+                letterSpacing = 1.6.sp,
+                softWrap = false,
                 maxLines = 1,
+                modifier = Modifier
+                    .wrapContentWidth(unbounded = true)
+                    .rotate(-90f),
             )
         }
     }

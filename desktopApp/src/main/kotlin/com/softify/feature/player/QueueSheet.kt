@@ -52,8 +52,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -309,8 +314,21 @@ fun QueueSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.00f to Color.Black,
+                                    0.86f to Color.Black,
+                                    1.00f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                    contentPadding = PaddingValues(bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (upcomingEntries.isEmpty()) {
@@ -455,20 +473,18 @@ private fun NowPlayingCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val metaLine = if (track.durationMs > 0L) {
+                "${track.artist} · ${formatQueueDuration(track.durationMs)}"
+            } else {
+                track.artist
+            }
             Text(
-                text = track.artist,
+                text = metaLine,
                 color = secondaryColor,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (track.durationMs > 0L) {
-                Text(
-                    text = formatQueueDuration(track.durationMs),
-                    color = mutedColor,
-                    fontSize = 11.sp,
-                )
-            }
         }
         Spacer(Modifier.width(10.dp))
         Row(

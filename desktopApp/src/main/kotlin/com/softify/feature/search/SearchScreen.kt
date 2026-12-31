@@ -134,6 +134,7 @@ private val MoodsAndMoments = listOf(
     CategoryTile("Sad", Slate, Color(0xFF232428), Color(0xFF4B3D39), Color(0xFF241E1C), Color(0xFF7F3434), Color(0xFF321D1D), Icons.Rounded.NightlightRound, Icons.Rounded.MusicNote),
     CategoryTile("Sleep", Purple, Color(0xFF271F36), Color(0xFF3D344E), Color(0xFF211C2B), Color(0xFF5E5673), Color(0xFF2E2A3A), Icons.Rounded.Bedtime, Icons.Rounded.Spa),
     CategoryTile("Workout", Bronze, Color(0xFF342318), Color(0xFF593D28), Color(0xFF2A1D14), Color(0xFF9B6842), Color(0xFF4D3220), Icons.Rounded.FitnessCenter, Icons.Rounded.LocalFireDepartment),
+    CategoryTile("Late night", Denim, Color(0xFF1F2334), Color(0xFF394263), Color(0xFF1A1E2E), Color(0xFF7286BD), Color(0xFF323C59), Icons.Rounded.NightlightRound, Icons.Rounded.Headphones),
 )
 
 private val Genres = listOf(
@@ -711,49 +712,20 @@ private fun MoodGenreTile(
             )
         }
 
-        // Back tilted overlapping mini rounded-10.dp card (-10°)
+        // Single crisp angled icon tile — clean, balanced, zero ghost duplication
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .offset(x = (-30).dp, y = 4.dp)
-                .size(46.dp)
-                .graphicsLayer { rotationZ = -10f }
+                .padding(end = 14.dp)
+                .size(48.dp)
+                .graphicsLayer { rotationZ = 6f }
                 .shadow(
-                    elevation = 6.dp,
-                    shape = RoundedCornerShape(10.dp),
+                    elevation = 8.dp,
+                    shape = RoundedCornerShape(13.dp),
                     ambientColor = Color(0x88000000),
                     spotColor = Color(0x88000000),
                 )
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(tile.backCardTop, tile.backCardBottom),
-                    ),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = tile.backIcon,
-                contentDescription = null,
-                tint = Color(0xAADADAE0),
-                modifier = Modifier.size(19.dp),
-            )
-        }
-
-        // Front tilted overlapping mini rounded-10.dp card (+8°)
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .offset(x = (-6).dp, y = 12.dp)
-                .size(50.dp)
-                .graphicsLayer { rotationZ = 8f }
-                .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(10.dp),
-                    ambientColor = Color(0xAA000000),
-                    spotColor = Color(0xAA000000),
-                )
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(13.dp))
                 .background(
                     Brush.linearGradient(
                         colors = listOf(tile.frontCardTop, tile.frontCardBottom),
@@ -764,8 +736,8 @@ private fun MoodGenreTile(
             Icon(
                 imageVector = tile.icon,
                 contentDescription = null,
-                tint = Color(0xF2FFFFFF),
-                modifier = Modifier.size(21.dp),
+                tint = Color(0xF5FFFFFF),
+                modifier = Modifier.size(22.dp),
             )
         }
 

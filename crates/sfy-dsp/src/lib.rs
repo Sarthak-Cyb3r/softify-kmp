@@ -1148,6 +1148,36 @@ mod tests {
     }
 
     #[test]
+    fn reverb_default_room_preset_is_unmistakably_audible() {
+        let shared = SharedSpatialState::new();
+        // Matches ReverbPreset.ROOM defaults (mix 30, room 45, damp 55)
+        shared.set_config(false, 0, false, 0.16, 85, true, 30, 45, 55, false);
+        let mut engine = SpatialEngine::new(48_000, 2);
+        engine.sync_from(&shared);
+
+        let total = 48_000 * 600 / 1000;
+        let burst = 48_000 * 100 / 1000;
+        let mut stereo = vec![0.0f32; total * 2];
+        for i in 0..burst {
+            let s = 0.28 * (2.0 * PI * 440.0 * (i as f32) / 48_000.0).sin()
+                + 0.14 * (2.0 * PI * 880.0 * (i as f32) / 48_000.0).sin();
+            stereo[i * 2] = s;
+            stereo[i * 2 + 1] = s;
+        }
+        engine.process_interleaved_raw(&mut stereo);
+
+        let dry_rms = (stereo[..burst * 2].iter().map(|v| v * v).sum::<f32>() / (burst * 2) as f32).sqrt();
+        let tail_start = (burst + 48_000 * 30 / 1000) * 2;
+        let tail_end = (burst + 48_000 * 300 / 1000) * 2;
+        let tail_rms = (stereo[tail_start..tail_end].iter().map(|v| v * v).sum::<f32>() / (tail_end - tail_start) as f32).sqrt();
+        let ratio = tail_rms / dry_rms.max(1e-6);
+        assert!(
+            ratio >= 0.22,
+            "default ROOM reverb tail should be unmistakably audible: ratio={ratio:.3} (dry={dry_rms:.4}, tail={tail_rms:.4})"
+        );
+    }
+
+    #[test]
     fn widening_3d_expands_stereo_side_energy() {
         let shared = SharedSpatialState::new();
         shared.set_config(true, 80, false, 0.16, 85, false, 0, 50, 50, false);

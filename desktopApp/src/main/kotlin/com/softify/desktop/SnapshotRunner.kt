@@ -155,7 +155,7 @@ fun main(args: Array<String>) {
             selectedMood = "All",
             onSelectMood = {},
             onPlayTrack = {},
-            recommendedTracks = tracks.drop(1),
+            recommendedTracks = tracks.drop(5) + tracks.take(3),
         )
     })
 
@@ -250,6 +250,17 @@ fun main(args: Array<String>) {
         )
     })
 
+    renderShotWithClickAndScroll(outDir, "11_audiolab_fx_reverb.png", clickAt = Offset(940f, 260f), scrollDeltaY = 8f, content = shellWrap(AppDestination.AUDIO_LAB) {
+        AudioLabScreen(
+            config = labCfg,
+            monochromeServers = listOf("https://tidal-api.example"),
+            onConfigChange = {},
+            onAddServer = {},
+            onRemoveServer = {},
+            telemetry = EngineTelemetry(bpm = 118f, vocalPct = 64, beat = 0.72f, bitPerfect = false),
+        )
+    })
+
     renderShotWithClick(outDir, "10_player_queue.png", clickAt = Offset(680f, 42f)) {
         SoftifyTheme(auroraGlass = false) {
             FullScreenPlayerScreen(
@@ -305,6 +316,45 @@ private fun renderShotWithClick(
         repeat(28) { idx ->
             Thread.sleep(16L)
             img = scene.render((idx + 4) * 16_000_000L)
+        }
+        val encoded = img.encodeToData(EncodedImageFormat.PNG) ?: error("Failed to encode $fileName")
+        File(outDir, fileName).writeBytes(encoded.bytes)
+    } finally {
+        scene.close()
+    }
+}
+
+private fun renderShotWithClickAndScroll(
+    outDir: File,
+    fileName: String,
+    clickAt: Offset,
+    scrollDeltaY: Float,
+    content: @Composable () -> Unit,
+) {
+    val scene = ImageComposeScene(width = 1280, height = 800, density = Density(1f), content = content)
+    try {
+        scene.render(0L)
+        Thread.sleep(200L)
+        scene.render(16_000_000L)
+        scene.sendPointerEvent(PointerEventType.Press, clickAt, button = PointerButton.Primary)
+        scene.render(32_000_000L)
+        scene.sendPointerEvent(PointerEventType.Release, clickAt, button = PointerButton.Primary)
+        repeat(16) { idx ->
+            Thread.sleep(16L)
+            scene.render((idx + 4) * 16_000_000L)
+        }
+        repeat(10) { idx ->
+            scene.sendPointerEvent(
+                PointerEventType.Scroll,
+                Offset(760f, 460f),
+                scrollDelta = Offset(0f, scrollDeltaY),
+            )
+            scene.render((idx + 22) * 16_000_000L)
+        }
+        var img = scene.render(600_000_000L)
+        repeat(8) { idx ->
+            Thread.sleep(16L)
+            img = scene.render((idx + 40) * 16_000_000L)
         }
         val encoded = img.encodeToData(EncodedImageFormat.PNG) ?: error("Failed to encode $fileName")
         File(outDir, fileName).writeBytes(encoded.bytes)

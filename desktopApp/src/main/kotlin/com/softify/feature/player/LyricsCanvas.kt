@@ -331,8 +331,8 @@ fun LyricsCanvas(
                 isSynced = lyrics.isSynced,
                 accentColor = tokens.accent,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 28.dp, bottom = 8.dp),
+                    .align(Alignment.TopEnd)
+                    .padding(end = 32.dp, top = 8.dp),
             )
         }
     }

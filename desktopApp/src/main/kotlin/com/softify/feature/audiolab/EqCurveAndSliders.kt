@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
 
 private val EQ_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 private val EQ_NODE_LABELS = listOf("31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz")
-private val EQ_AXIS_LABELS = listOf("20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k")
+private val EQ_AXIS_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
 private val EQ_NODE_COLORS = listOf(
     Color(0xFFF472B6),

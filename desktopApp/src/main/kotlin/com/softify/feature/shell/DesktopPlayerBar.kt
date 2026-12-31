@@ -158,7 +158,7 @@ fun DesktopPlayerBar(
 
                 Spacer(Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = track?.title ?: "Nothing playing",
                         color = tokens.textPrimary,

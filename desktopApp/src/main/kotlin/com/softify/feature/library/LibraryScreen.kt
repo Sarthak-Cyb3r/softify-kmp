@@ -732,21 +732,20 @@ private fun LibraryStatCard(
             .hoverable(interaction)
             .clickable(onClick = onClick),
     ) {
-        // Subtle peeking tilted cover art
-        val peekShape = RoundedCornerShape(10.dp)
+        // Clean inset rounded cover thumbnail (no hard edge clipping)
+        val thumbShape = RoundedCornerShape(12.dp)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 10.dp, y = 12.dp)
-                .size(56.dp)
-                .graphicsLayer { rotationZ = 10f }
+                .padding(end = 14.dp, bottom = 14.dp)
+                .size(48.dp)
                 .shadow(
-                    elevation = 8.dp,
-                    shape = peekShape,
-                    ambientColor = Color(0x88000000),
-                    spotColor = Color(0x88000000),
+                    elevation = 6.dp,
+                    shape = thumbShape,
+                    ambientColor = Color(0x70000000),
+                    spotColor = Color(0x70000000),
                 )
-                .clip(peekShape)
+                .clip(thumbShape)
                 .background(Color(0xFF202028)),
             contentAlignment = Alignment.Center,
         ) {
@@ -755,15 +754,14 @@ private fun LibraryStatCard(
                     model = spec.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alpha = 0.88f,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Icon(
                     imageVector = spec.icon,
                     contentDescription = null,
-                    tint = Color(0x38FFFFFF),
-                    modifier = Modifier.size(24.dp),
+                    tint = Color(0x66FFFFFF),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

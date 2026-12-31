@@ -760,13 +760,16 @@ private fun AudioFxPage(
                             )
                             PillButton(
                                 label = "Hall",
-                                active = config.reverbEnabled && config.reverbPreset == ReverbPreset.HALL,
+                                active = config.reverbEnabled && config.reverbPreset == ReverbPreset.HALL && !config.eightDEnabled,
                                 onClick = {
                                     onConfigChange(
                                         config.copy(
                                             reverbEnabled = true,
+                                            eightDEnabled = false,
                                             reverbPreset = ReverbPreset.HALL,
                                             reverbMixPct = ReverbPreset.HALL.mixPct,
+                                            reverbRoomPct = -1,
+                                            reverbDampPct = -1,
                                         ),
                                     )
                                 },
@@ -2180,7 +2183,9 @@ private fun activeFxLabels(config: AudioLabConfig): List<String> = buildList {
     if (config.loudnessNorm) add("NORMALIZER")
     if (config.monoEnabled) add("MONO")
     if (abs(config.pitchSemitones) > 0.05f) add("PITCH")
-    if (config.vocalMode != 0) add("VOCAL SEP")
+    if (config.vocalMode == 1) add("KARAOKE")
+    else if (config.vocalMode == 2) add("ACAPELLA")
+    else if (config.vocalMode != 0) add("VOCAL SEP")
 }
 
 private fun computeSignalIntegrityScore(
@@ -2279,11 +2284,11 @@ private fun BentoCard(
 @Composable
 fun WhitePillToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) Color(0xFF565662) else LabPillBg,
+        targetValue = if (checked) LabTextPrimary else LabTrackOff,
         animationSpec = tween(170),
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) LabTextPrimary else Color(0xFF888894),
+        targetValue = if (checked) LabSheetBg else Color(0xFF8C8C98),
         animationSpec = tween(170),
     )
     val thumbOffset by animateDpAsState(
