@@ -53,6 +53,7 @@ import com.softify.feature.extras.WrappedDialog
 import com.softify.feature.home.HomeScreen
 import com.softify.feature.library.LibraryScreen
 import com.softify.feature.player.FullScreenPlayerScreen
+import com.softify.feature.player.TrackContextMenuSheet
 import com.softify.feature.playlist.AddToPlaylistDialog
 import com.softify.feature.playlist.PlaylistDetailScreen
 import com.softify.feature.search.SearchScreen
@@ -161,6 +162,7 @@ class MainActivity : ComponentActivity() {
             var showScreensaver by remember { mutableStateOf(false) }
             var showWrapped by remember { mutableStateOf(false) }
             var playlistPickerTrack by remember { mutableStateOf<Track?>(null) }
+            var menuTrack by remember { mutableStateOf<Track?>(null) }
 
             LaunchedEffect(Unit) {
                 controller.setOutputDeviceName(AndroidAudioDeviceProbe.activeOutputName(applicationContext))
@@ -193,6 +195,34 @@ class MainActivity : ComponentActivity() {
                             playlists = playlistDao.listPlaylists()
                         },
                         onDismiss = { playlistPickerTrack = null },
+                    )
+                }
+                menuTrack?.let { target ->
+                    TrackContextMenuSheet(
+                        track = target,
+                        isLiked = target.id in state.likedIds,
+                        onDismiss = { menuTrack = null },
+                        onToggleLike = controller::toggleLike,
+                        onPlayNext = controller::addToQueue,
+                        onAddToQueue = controller::addToQueue,
+                        onAddToPlaylist = {
+                            menuTrack = null
+                            playlistPickerTrack = it
+                        },
+                        onViewArtist = { artist ->
+                            menuTrack = null
+                            openArtist = artist
+                            scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                        },
+                        onViewAlbum = { album, artist ->
+                            menuTrack = null
+                            openAlbum = album to artist
+                            scope.launch { albumTracks = ytMusic.search("$album $artist", limit = 20) }
+                        },
+                        onOpenAudioLab = {
+                            menuTrack = null
+                            tab = MobileTab.AUDIO_LAB
+                        },
                     )
                 }
                 when {
@@ -286,6 +316,11 @@ class MainActivity : ComponentActivity() {
                                     onPlayTrack = controller::playSingle,
                                     onOpenAudioLab = { tab = MobileTab.AUDIO_LAB },
                                     onOpenWrapped = { showWrapped = true },
+                                    onTrackMenu = { menuTrack = it },
+                                    onOpenArtist = { artist ->
+                                        openArtist = artist
+                                        scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                                    },
                                 )
                                 tab == MobileTab.SEARCH -> SearchScreen(
                                     results = searchResults,
@@ -299,6 +334,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onPlayTrack = controller::playSingle,
                                     onAddToQueue = controller::addToQueue,
+                                    onAddToPlaylist = { playlistPickerTrack = it },
+                                    onTrackMenu = { menuTrack = it },
                                 )
                                 tab == MobileTab.LIBRARY -> LibraryScreen(
                                     likes = likes,

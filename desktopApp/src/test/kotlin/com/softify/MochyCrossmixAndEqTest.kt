@@ -58,8 +58,8 @@ class MochyCrossmixAndEqTest {
     }
 
     @Test
-    fun allSixReverbPresetsHaveValidBounds() {
-        assertEquals(6, ReverbPreset.entries.size)
+    fun allEightReverbPresetsHaveValidBounds() {
+        assertEquals(8, ReverbPreset.entries.size)
         for (preset in ReverbPreset.entries) {
             assertTrue(preset.mixPct in 0..100, "${preset.name} mixPct out of range")
             assertTrue(preset.roomPct in 0..100, "${preset.name} roomPct out of range")

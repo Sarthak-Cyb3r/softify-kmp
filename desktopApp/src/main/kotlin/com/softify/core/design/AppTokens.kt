@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Exact design tokens mirrored from DESIGN.md (Classic AMOLED & Aurora Glass).
+ * Mochy Music v10.5.0 Beta pure OLED monochrome design tokens.
  */
 @Immutable
 data class AppTokens(
@@ -26,48 +26,51 @@ data class AppTokens(
     val textMuted: Color,
     val divider: Color,
     val error: Color,
+    val statusLive: Color = Color(0xFF4ADE80),
 ) {
     companion object {
         val ClassicAmoled = AppTokens(
             isGlass = false,
             background = Color(0xFF000000),
-            surface = Color(0xFF0B0C0E),
-            surfaceElevated = Color(0xFF1E2025),
-            surfaceHighlight = Color(0xFF25272E),
-            card = Color(0xFF16171B),
-            cardHover = Color(0xFF22242A),
-            glass = Color(0xCC16171B),
-            glassSurface = Color(0x1AFFFFFF),
+            surface = Color(0xFF121212),
+            surfaceElevated = Color(0xFF2C2C2E),
+            surfaceHighlight = Color(0xFF3A3A3C),
+            card = Color(0xFF161616),
+            cardHover = Color(0xFF1C1C1E),
+            glass = Color(0xCC121212),
+            glassSurface = Color(0x14FFFFFF),
             glassBorder = Color(0x1FFFFFFF),
-            accent = Color(0xFFED5564),
+            accent = Color(0xFFFFFFFF),
             accentViolet = Color(0xFFB388FF),
             accentCyan = Color(0xFF60A5FA),
-            textPrimary = Color(0xFFE6E1E5),
-            textSecondary = Color(0xFF938F99),
-            textMuted = Color(0xFF5F5D66),
-            divider = Color(0x1FFFFFFF),
-            error = Color(0xFFFF5449),
+            textPrimary = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFF8E8E93),
+            textMuted = Color(0xFF8E8E93),
+            divider = Color(0x14FFFFFF),
+            error = Color(0xFFFF453A),
+            statusLive = Color(0xFF4ADE80),
         )
 
         val AuroraGlass = AppTokens(
             isGlass = true,
-            background = Color(0xFF0E0E11),
-            surface = Color(0xFF16161A),
-            surfaceElevated = Color(0xFF1C1C22),
-            surfaceHighlight = Color(0xFF24242B),
-            card = Color(0x6616161C),
-            cardHover = Color(0x8022222A),
-            glass = Color(0x4016161C),
-            glassSurface = Color(0xCC141418),
+            background = Color(0xFF000000),
+            surface = Color(0xFF121212),
+            surfaceElevated = Color(0xFF2C2C2E),
+            surfaceHighlight = Color(0xFF3A3A3C),
+            card = Color(0xCC1C1C1E),
+            cardHover = Color(0xE62C2C2E),
+            glass = Color(0xB3141414),
+            glassSurface = Color(0xCC121212),
             glassBorder = Color(0x1FFFFFFF),
-            accent = Color(0xFFED5564),
+            accent = Color(0xFFFFFFFF),
             accentViolet = Color(0xFFB388FF),
             accentCyan = Color(0xFF60A5FA),
-            textPrimary = Color(0xFFF4F4F6),
-            textSecondary = Color(0xFFA1A1AA),
-            textMuted = Color(0xFF71717A),
+            textPrimary = Color(0xFFFFFFFF),
+            textSecondary = Color(0xFF8E8E93),
+            textMuted = Color(0xFF8E8E93),
             divider = Color(0x14FFFFFF),
-            error = Color(0xFFF87171),
+            error = Color(0xFFFF453A),
+            statusLive = Color(0xFF4ADE80),
         )
     }
 }

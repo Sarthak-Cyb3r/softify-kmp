@@ -66,7 +66,7 @@ fun DesktopSidebar(
             modifier = Modifier
                 .width(236.dp)
                 .fillMaxHeight()
-                .background(tokens.background)
+                .background(Color(0xFF000000))
                 .padding(horizontal = 14.dp, vertical = 20.dp),
         ) {
             // Brand mark
@@ -78,7 +78,7 @@ fun DesktopSidebar(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(tokens.accent),
+                        .background(Color.White),
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
@@ -99,23 +99,23 @@ fun DesktopSidebar(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) tokens.card else Color.Transparent)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) Color(0xFF1C1C1E) else Color.Transparent)
                             .then(
                                 if (active) {
-                                    Modifier.border(1.dp, tokens.glassBorder, RoundedCornerShape(12.dp))
+                                    Modifier.border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50))
                                 } else {
                                     Modifier
                                 },
                             )
                             .clickable { onSelect(dest) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = dest.icon,
                             contentDescription = dest.label,
-                            tint = if (active) tokens.accent else tokens.textSecondary,
+                            tint = if (active) Color.White else tokens.textSecondary,
                             modifier = Modifier.size(19.dp),
                         )
                         Spacer(Modifier.width(12.dp))
@@ -130,7 +130,7 @@ fun DesktopSidebar(
             }
 
             Spacer(Modifier.height(22.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1FFFFFFF)))
             Spacer(Modifier.height(14.dp))
 
             // Playlists section
@@ -193,17 +193,18 @@ fun DesktopSidebar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0D0D10))
-                    .border(1.dp, Color(0x12FFFFFF), RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF121212))
+                    .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(50))
                     .clickable { onShowShortcuts() }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = "Space Play · ← → Skip · F1 Keys",
                     color = tokens.textMuted,
                     fontSize = 11.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -212,7 +213,7 @@ fun DesktopSidebar(
             modifier = Modifier
                 .width(1.dp)
                 .fillMaxHeight()
-                .background(Color(0x14FFFFFF)),
+                .background(Color(0x1FFFFFFF)),
         )
     }
 }

@@ -9,6 +9,8 @@ enum class ReverbPreset(val mixPct: Int, val roomPct: Int, val dampPct: Int) {
     BATHROOM(42, 70, 30),
     PLATE(36, 58, 42),
     HALL(56, 88, 40),
+    CATHEDRAL(66, 94, 30),
+    STADIUM(60, 92, 48),
     DREAMY(72, 95, 25),
 }
 

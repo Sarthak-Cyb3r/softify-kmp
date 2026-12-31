@@ -49,12 +49,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -133,9 +136,9 @@ fun LyricsCanvas(
                     } else {
                         Text(
                             text = trimmed,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 20.sp,
-                            lineHeight = 28.sp,
+                            color = Color.White.copy(alpha = 0.80f),
+                            fontSize = 21.sp,
+                            lineHeight = 29.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -175,12 +178,12 @@ fun LyricsCanvas(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = 24.dp,
+                start = 20.dp,
                 end = 24.dp,
-                top = 72.dp,
-                bottom = 96.dp,
+                top = 68.dp,
+                bottom = 88.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .verticalFadeEdge(),
@@ -190,9 +193,14 @@ fun LyricsCanvas(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0x1CFFFFFF), Color(0x08FFFFFF), Color.Transparent),
+                                ),
+                            )
                             .clickable { onSeek(0L) }
-                            .padding(vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         InstrumentalDots(
                             isActive = true,
@@ -216,20 +224,23 @@ fun LyricsCanvas(
 
                 val targetAlpha = when {
                     isActive -> 1f
-                    distance == 1 -> 0.56f
-                    distance == 2 -> 0.34f
-                    distance == 3 -> 0.22f
-                    else -> 0.16f
+                    distance == 1 -> 0.48f
+                    distance == 2 -> 0.30f
+                    else -> 0.26f
                 }
                 val targetScale = when {
                     isActive -> 1.0f
                     distance == 1 -> 0.94f
                     else -> 0.90f
                 }
+                val targetHighlightAlpha = if (isActive) 1f else 0f
 
                 val animatedAlpha by animateFloatAsState(
                     targetValue = targetAlpha,
-                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
                 )
                 val animatedScale by animateFloatAsState(
                     targetValue = targetScale,
@@ -237,6 +248,10 @@ fun LyricsCanvas(
                         dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessMediumLow,
                     ),
+                )
+                val animatedHighlight by animateFloatAsState(
+                    targetValue = targetHighlightAlpha,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
                 )
 
                 // Check for instrumental gap >= 8s after this active line
@@ -256,9 +271,23 @@ fun LyricsCanvas(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.12f * animatedHighlight),
+                                        Color.White.copy(alpha = 0.05f * animatedHighlight),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.10f * animatedHighlight),
+                                shape = RoundedCornerShape(14.dp),
+                            )
                             .clickable { onSeek(line.timestampMs) }
-                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                            .padding(horizontal = 14.dp, vertical = if (isActive) 10.dp else 6.dp)
                             .graphicsLayer {
                                 alpha = animatedAlpha
                                 scaleX = animatedScale
@@ -274,10 +303,21 @@ fun LyricsCanvas(
                         } else {
                             Text(
                                 text = line.text.trim(),
-                                color = Color.White,
-                                fontSize = if (isActive) 28.sp else 23.sp,
-                                lineHeight = if (isActive) 35.sp else 30.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                style = TextStyle(
+                                    color = Color.White,
+                                    fontSize = if (isActive) 29.sp else 23.sp,
+                                    lineHeight = if (isActive) 36.sp else 30.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                    shadow = if (isActive) {
+                                        Shadow(
+                                            color = Color(0x66FFFFFF),
+                                            offset = Offset.Zero,
+                                            blurRadius = 18f,
+                                        )
+                                    } else {
+                                        null
+                                    },
+                                ),
                             )
                         }
                     }
@@ -289,13 +329,18 @@ fun LyricsCanvas(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color(0x18FFFFFF), Color.Transparent),
+                                    ),
+                                )
                                 .clickable {
                                     if (nextLineTs != null) {
                                         onSeek(nextLineTs)
                                     }
                                 }
-                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                         ) {
                             InstrumentalDots(
                                 isActive = true,
@@ -314,7 +359,7 @@ fun LyricsCanvas(
                 accentColor = tokens.accent,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 12.dp),
+                    .padding(end = 16.dp, bottom = 10.dp),
             )
         }
     }
@@ -335,7 +380,7 @@ private fun InstrumentalDots(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .alpha(0.5f)
+                        .alpha(0.42f)
                         .clip(CircleShape)
                         .background(dotColor),
                 )
@@ -390,8 +435,8 @@ private fun ProviderBadgePill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0x33141418))
-            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50))
+            .background(Color(0x36141418))
+            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

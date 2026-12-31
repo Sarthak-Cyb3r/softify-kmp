@@ -2,18 +2,19 @@ package com.softify.feature.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,18 +23,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,21 +54,63 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.softify.core.design.AudioLabPalette
 import com.softify.core.design.SoftifyTokens
 import com.softify.data.updater.ReleaseUpdate
 import kotlinx.coroutines.launch
 
 private const val APP_VERSION = "5.1.0-kmp"
+
+private val MochyCardBg = Color(0xFF161616)
+private val MochySearchBg = Color(0xFF1C1C1C)
+private val MochyBorder = Color(0x1FFFFFFF)
+private val MochyWell = Color(0xFF222226)
 private val StatusGreen = Color(0xFF4ADE80)
 private val StatusError = Color(0xFFFB7185)
+
+private val AccentGreen = Color(0xFF4ADE80)
+private val AccentTeal = Color(0xFF2DD4BF)
+private val AccentPurple = Color(0xFFA78BFA)
+private val AccentOrange = Color(0xFFFB923C)
+private val AccentBlue = Color(0xFF60A5FA)
+
+private enum class SettingsViewMode { GRID, LIST }
+
+private data class RecommendationItem(
+    val breadcrumb: String,
+    val title: String,
+    val subtitle: String,
+    val accent: Color,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+private enum class SettingId {
+    AUDIO_LAB,
+    PLAYBACK_ENGINE,
+    AURORA_GLASS,
+    LISTENING_INSIGHTS,
+    UPDATES_ABOUT,
+}
+
+private data class SettingMeta(
+    val id: SettingId,
+    val group: String,
+    val title: String,
+    val subtitle: String,
+    val searchKeywords: String,
+    val icon: ImageVector,
+    val tint: Color,
+)
 
 @Composable
 fun SettingsScreen(
@@ -73,480 +122,909 @@ fun SettingsScreen(
     onOpenWrapped: () -> Unit = {},
 ) {
     val tokens = SoftifyTokens.current
-    val cardColor = if (tokens.isGlass) tokens.card else AudioLabPalette.Card
-    val borderColor = if (tokens.isGlass) tokens.glassBorder else AudioLabPalette.CardBorder
-    val wellColor = if (tokens.isGlass) tokens.surfaceElevated else AudioLabPalette.Well
+    val cardColor = if (tokens.isGlass) tokens.card else MochyCardBg
+    val borderColor = if (tokens.isGlass) tokens.glassBorder else MochyBorder
+    val wellColor = if (tokens.isGlass) tokens.surfaceElevated else MochyWell
 
     val scope = rememberCoroutineScope()
+    var searchQuery by remember { mutableStateOf("") }
+    var viewMode by remember { mutableStateOf(SettingsViewMode.GRID) }
+
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var latestRelease by remember { mutableStateOf<ReleaseUpdate?>(null) }
     var notesExpanded by remember { mutableStateOf(false) }
 
+    val triggerUpdateCheck: () -> Unit = {
+        val checker = onCheckUpdates
+        if (checker != null && !isCheckingUpdates) {
+            scope.launch {
+                isCheckingUpdates = true
+                updateStatus = "Checking GitHub Releases..."
+                val rel = checker()
+                latestRelease = rel
+                updateStatus = if (rel != null) {
+                    "Latest release: ${rel.tag}"
+                } else {
+                    "No releases published yet"
+                }
+                isCheckingUpdates = false
+            }
+        }
+    }
+
+    val recommendations = remember(auroraGlass, onCheckUpdates != null, isCheckingUpdates) {
+        listOf(
+            RecommendationItem(
+                breadcrumb = "settings/audio lab",
+                title = "Tune your soundstage",
+                subtitle = "10-band EQ, 3D Sims, 8D orbit & Reverb presets",
+                accent = AccentGreen,
+                icon = Icons.Rounded.Equalizer,
+                onClick = onOpenAudioLab,
+            ),
+            RecommendationItem(
+                breadcrumb = "settings/appearance",
+                title = if (auroraGlass) "AMOLED pure black" else "Try Aurora Glass",
+                subtitle = if (auroraGlass) {
+                    "Switch to #000000 hairline cards"
+                } else {
+                    "Enable translucent glass over #0E0E11 canvas"
+                },
+                accent = AccentPurple,
+                icon = Icons.Rounded.Palette,
+                onClick = { onToggleAuroraGlass(!auroraGlass) },
+            ),
+            RecommendationItem(
+                breadcrumb = "settings/updates",
+                title = "Softify KMP $APP_VERSION",
+                subtitle = if (onCheckUpdates != null) {
+                    "Check GitHub Releases for newer builds"
+                } else {
+                    "Kotlin + Compose Multiplatform build"
+                },
+                accent = AccentBlue,
+                icon = Icons.Rounded.SystemUpdateAlt,
+                onClick = {
+                    if (onCheckUpdates != null) triggerUpdateCheck()
+                },
+            ),
+        )
+    }
+
+    val query = searchQuery.trim().lowercase()
+    fun matches(vararg fields: String): Boolean {
+        if (query.isEmpty()) return true
+        return fields.any { it.lowercase().contains(query) }
+    }
+
+    val filteredRecommendations = recommendations.filter {
+        matches(it.breadcrumb, it.title, it.subtitle)
+    }
+
+    val audioItems = listOf(
+        SettingMeta(
+            id = SettingId.AUDIO_LAB,
+            group = "Audio Stuff",
+            title = "Audio Lab",
+            subtitle = "EQ, 3D Sims, 8D, reverb & FLAC",
+            searchKeywords = "equalizer dsp fx spatial reverb crossmix flac monochrome dac",
+            icon = Icons.Rounded.Equalizer,
+            tint = AccentGreen,
+        ),
+        SettingMeta(
+            id = SettingId.PLAYBACK_ENGINE,
+            group = "Audio Stuff",
+            title = "Playback & Engine",
+            subtitle = if (rustEngineActive) "sfy-audio · sfy-dsp" else "Native library missing",
+            searchKeywords = "rust native engine audio playback active offline status",
+            icon = Icons.Rounded.Memory,
+            tint = if (rustEngineActive) AccentTeal else StatusError,
+        ),
+    ).filter { matches(it.group, it.title, it.subtitle, it.searchKeywords) }
+
+    val behaviourItems = listOf(
+        SettingMeta(
+            id = SettingId.AURORA_GLASS,
+            group = "App Behaviour and looks",
+            title = "Aurora Glass",
+            subtitle = if (auroraGlass) "Translucent glass theme" else "Pure AMOLED #000000",
+            searchKeywords = "theme appearance look glass amoled dark translucent",
+            icon = Icons.Rounded.Palette,
+            tint = AccentPurple,
+        ),
+        SettingMeta(
+            id = SettingId.LISTENING_INSIGHTS,
+            group = "App Behaviour and looks",
+            title = "Listening Insights",
+            subtitle = "Top artists, tracks & stats",
+            searchKeywords = "insights wrapped stats history listening analytics",
+            icon = Icons.Rounded.AutoAwesome,
+            tint = AccentOrange,
+        ),
+    ).filter { matches(it.group, it.title, it.subtitle, it.searchKeywords) }
+
+    val updateItemVisible = matches(
+        "Updates & About",
+        "Softify KMP",
+        APP_VERSION,
+        "Check for Updates",
+        "release notes about version github",
+    )
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(tokens.background),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Header
+        // Bold "Settings" header + #1C1C1C "Search settings" bar
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
                     text = "Settings",
-                    color = tokens.textPrimary,
-                    fontSize = 28.sp,
+                    color = Color.White,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
                 )
-                Text(
-                    text = "Appearance, audio engine, insights & updates",
-                    color = tokens.textSecondary,
-                    fontSize = 13.sp,
+                SettingsSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    bgColor = if (tokens.isGlass) tokens.surfaceElevated else MochySearchBg,
+                    borderColor = borderColor,
                 )
             }
         }
 
-        // Appearance group
-        item {
-            SettingsGroup(
-                title = "APPEARANCE",
-                cardColor = cardColor,
-                borderColor = borderColor,
-                labelColor = tokens.textMuted,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleAuroraGlass(!auroraGlass) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    SettingsIconTile(
-                        icon = Icons.Rounded.Palette,
-                        tint = tokens.accent,
-                        wellColor = wellColor,
+        // Recommendations horizontal carousel with route breadcrumbs
+        if (filteredRecommendations.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Recommendations",
+                        color = tokens.textSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 2.dp),
                     )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Aurora Glass Theme",
-                            color = tokens.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = if (auroraGlass) {
-                                "Translucent glass surfaces over #0E0E11 canvas"
-                            } else {
-                                "Pure #000000 AMOLED canvas with hairline borders"
-                            },
-                            color = tokens.textSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    WhitePillToggle(
-                        checked = auroraGlass,
-                        onToggle = { onToggleAuroraGlass(!auroraGlass) },
-                    )
-                }
-            }
-        }
-
-        // Audio Engine group
-        item {
-            SettingsGroup(
-                title = "AUDIO ENGINE",
-                cardColor = cardColor,
-                borderColor = borderColor,
-                labelColor = tokens.textMuted,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenAudioLab)
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    SettingsIconTile(
-                        icon = Icons.Rounded.Equalizer,
-                        tint = tokens.accent,
-                        wellColor = wellColor,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Audio Lab",
-                            color = tokens.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "10-band EQ, 3D widening, 8D orbital, reverb, crossmix & FLAC servers",
-                            color = tokens.textSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = "Open",
-                            color = Color.Black,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(15.dp),
-                        )
+                        filteredRecommendations.forEach { rec ->
+                            RecommendationCard(
+                                item = rec,
+                                cardColor = cardColor,
+                                borderColor = borderColor,
+                                wellColor = wellColor,
+                            )
+                        }
                     }
                 }
+            }
+        }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                    thickness = 1.dp,
-                    color = borderColor,
+        // Group 1: Audio Stuff
+        if (audioItems.isNotEmpty()) {
+            item {
+                SettingsSectionHeader("Audio Stuff", tokens.textSecondary)
+                Spacer(Modifier.height(10.dp))
+                if (viewMode == SettingsViewMode.GRID) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        audioItems.forEach { meta ->
+                            BentoSettingCard(
+                                meta = meta,
+                                cardColor = cardColor,
+                                borderColor = borderColor,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    if (meta.id == SettingId.AUDIO_LAB) onOpenAudioLab()
+                                },
+                                badge = {
+                                    if (meta.id == SettingId.AUDIO_LAB) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = Color(0xFF9E9E9E),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    } else {
+                                        EngineStatusBadge(active = rustEngineActive)
+                                    }
+                                },
+                            )
+                        }
+                        if (audioItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                } else {
+                    GroupedListSurface(cardColor = cardColor, borderColor = borderColor) {
+                        audioItems.forEachIndexed { index, meta ->
+                            ListSettingRow(
+                                meta = meta,
+                                wellColor = wellColor,
+                                onClick = {
+                                    if (meta.id == SettingId.AUDIO_LAB) onOpenAudioLab()
+                                },
+                                trailing = {
+                                    if (meta.id == SettingId.AUDIO_LAB) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = Color(0xFF9E9E9E),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    } else {
+                                        EngineStatusBadge(active = rustEngineActive)
+                                    }
+                                },
+                            )
+                            if (index < audioItems.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 1.dp,
+                                    color = borderColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Group 2: App Behaviour and looks
+        if (behaviourItems.isNotEmpty()) {
+            item {
+                SettingsSectionHeader("App Behaviour and looks", tokens.textSecondary)
+                Spacer(Modifier.height(10.dp))
+                if (viewMode == SettingsViewMode.GRID) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        behaviourItems.forEach { meta ->
+                            BentoSettingCard(
+                                meta = meta,
+                                cardColor = cardColor,
+                                borderColor = borderColor,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    when (meta.id) {
+                                        SettingId.AURORA_GLASS -> onToggleAuroraGlass(!auroraGlass)
+                                        SettingId.LISTENING_INSIGHTS -> onOpenWrapped()
+                                        else -> {}
+                                    }
+                                },
+                                badge = {
+                                    if (meta.id == SettingId.AURORA_GLASS) {
+                                        WhitePillToggle(
+                                            checked = auroraGlass,
+                                            onToggle = { onToggleAuroraGlass(!auroraGlass) },
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = Color(0xFF9E9E9E),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        if (behaviourItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                } else {
+                    GroupedListSurface(cardColor = cardColor, borderColor = borderColor) {
+                        behaviourItems.forEachIndexed { index, meta ->
+                            ListSettingRow(
+                                meta = meta,
+                                wellColor = wellColor,
+                                onClick = {
+                                    when (meta.id) {
+                                        SettingId.AURORA_GLASS -> onToggleAuroraGlass(!auroraGlass)
+                                        SettingId.LISTENING_INSIGHTS -> onOpenWrapped()
+                                        else -> {}
+                                    }
+                                },
+                                trailing = {
+                                    if (meta.id == SettingId.AURORA_GLASS) {
+                                        WhitePillToggle(
+                                            checked = auroraGlass,
+                                            onToggle = { onToggleAuroraGlass(!auroraGlass) },
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = Color(0xFF9E9E9E),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                            )
+                            if (index < behaviourItems.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 1.dp,
+                                    color = borderColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Group 3: Updates & About
+        if (updateItemVisible) {
+            item {
+                SettingsSectionHeader("Updates & About", tokens.textSecondary)
+                Spacer(Modifier.height(10.dp))
+                UpdatesAndAboutCard(
+                    cardColor = cardColor,
+                    borderColor = borderColor,
+                    wellColor = wellColor,
+                    isGrid = viewMode == SettingsViewMode.GRID,
+                    onCheckUpdates = onCheckUpdates,
+                    isChecking = isCheckingUpdates,
+                    updateStatus = updateStatus,
+                    latestRelease = latestRelease,
+                    notesExpanded = notesExpanded,
+                    onTriggerCheck = triggerUpdateCheck,
+                    onToggleNotes = { notesExpanded = !notesExpanded },
                 )
+            }
+        }
 
-                val statusColor = if (rustEngineActive) StatusGreen else StatusError
-                Row(
+        // Empty search state
+        if (filteredRecommendations.isEmpty() && audioItems.isEmpty() && behaviourItems.isEmpty() && !updateItemVisible) {
+            item {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardColor)
+                        .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+                        .padding(vertical = 32.dp, horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    SettingsIconTile(
-                        icon = Icons.Rounded.Memory,
-                        tint = statusColor,
-                        wellColor = wellColor,
+                    Text(
+                        text = "No settings match \"$searchQuery\"",
+                        color = tokens.textSecondary,
+                        fontSize = 13.sp,
                     )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                }
+            }
+        }
+
+        // Bottom "view": Grid / List toggle
+        item {
+            Spacer(Modifier.height(4.dp))
+            ViewModeToggleBar(
+                viewMode = viewMode,
+                cardColor = cardColor,
+                borderColor = borderColor,
+                onSelect = { viewMode = it },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    bgColor: Color,
+    borderColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = Color(0xFF8E8E93),
+            modifier = Modifier.size(19.dp),
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text(
+                    text = "Search settings",
+                    color = Color(0xFF8E8E93),
+                    fontSize = 14.sp,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                cursorBrush = SolidColor(Color.White),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Clear search",
+                tint = Color(0xFF8E8E93),
+                modifier = Modifier
+                    .size(18.dp)
+                    .clickable { onQueryChange("") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(title: String, color: Color) {
+    Text(
+        text = title,
+        color = color,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 2.dp),
+    )
+}
+
+@Composable
+private fun RecommendationCard(
+    item: RecommendationItem,
+    cardColor: Color,
+    borderColor: Color,
+    wellColor: Color,
+) {
+    Box(
+        modifier = Modifier
+            .width(248.dp)
+            .height(108.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(cardColor)
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+            .clickable(onClick = item.onClick),
+    ) {
+        // Oversized muted edge-bleeding vector icon
+        Icon(
+            imageVector = item.icon,
+            contentDescription = null,
+            tint = item.accent,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 18.dp, y = 18.dp)
+                .size(84.dp)
+                .alpha(0.14f),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(wellColor)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = item.breadcrumb,
+                        color = item.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = Color(0xFF8E8E93),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.subtitle,
+                    color = Color(0xFF9E9E9E),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoSettingCard(
+    meta: SettingMeta,
+    cardColor: Color,
+    borderColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    badge: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .height(126.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(cardColor)
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+    ) {
+        // Oversized muted colored icon bleeding off bottom-right corner
+        Icon(
+            imageVector = meta.icon,
+            contentDescription = null,
+            tint = meta.tint,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 20.dp, y = 20.dp)
+                .size(96.dp)
+                .alpha(0.20f),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(meta.tint.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = meta.icon,
+                        contentDescription = null,
+                        tint = meta.tint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                badge()
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = meta.title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = meta.subtitle,
+                    color = Color(0xFF9E9E9E),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupedListSurface(
+    cardColor: Color,
+    borderColor: Color,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cardColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun ListSettingRow(
+    meta: SettingMeta,
+    wellColor: Color,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(wellColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = meta.icon,
+                contentDescription = null,
+                tint = meta.tint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = meta.title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = meta.subtitle,
+                color = Color(0xFF9E9E9E),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun EngineStatusBadge(active: Boolean) {
+    val color = if (active) StatusGreen else StatusError
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = if (active) "ACTIVE" else "OFFLINE",
+            color = color,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+        )
+    }
+}
+
+@Composable
+private fun UpdatesAndAboutCard(
+    cardColor: Color,
+    borderColor: Color,
+    wellColor: Color,
+    isGrid: Boolean,
+    onCheckUpdates: (suspend () -> ReleaseUpdate?)?,
+    isChecking: Boolean,
+    updateStatus: String?,
+    latestRelease: ReleaseUpdate?,
+    notesExpanded: Boolean,
+    onTriggerCheck: () -> Unit,
+    onToggleNotes: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(cardColor)
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp)),
+    ) {
+        if (isGrid) {
+            Icon(
+                imageVector = Icons.Rounded.SystemUpdateAlt,
+                contentDescription = null,
+                tint = AccentBlue,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 24.dp, y = 24.dp)
+                    .size(110.dp)
+                    .alpha(0.14f),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AccentBlue.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = AccentBlue,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Softify KMP",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(StatusGreen.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = APP_VERSION,
+                                color = StatusGreen,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    Text(
+                        text = updateStatus ?: "Kotlin + Compose Multiplatform · GitHub Releases",
+                        color = Color(0xFF9E9E9E),
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (onCheckUpdates != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isChecking) wellColor else Color.White)
+                            .clickable(enabled = !isChecking, onClick = onTriggerCheck)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(
+                                text = if (latestRelease != null) "Recheck" else "Check for Updates",
+                                color = Color.Black,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (latestRelease != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(wellColor)
+                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onToggleNotes),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = "Rust DSP Engine",
-                                color = tokens.textPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor),
-                            )
-                        }
-                        Text(
-                            text = if (rustEngineActive) {
-                                "sfy-audio + sfy-dsp active · libsoftify_capi.so"
-                            } else {
-                                "Native library not loaded"
-                            },
-                            color = if (rustEngineActive) tokens.textSecondary else StatusError,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(statusColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = if (rustEngineActive) "LIVE" else "OFFLINE",
-                            color = statusColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Insights group
-        item {
-            SettingsGroup(
-                title = "INSIGHTS",
-                cardColor = cardColor,
-                borderColor = borderColor,
-                labelColor = tokens.textMuted,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenWrapped)
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    SettingsIconTile(
-                        icon = Icons.Rounded.AutoAwesome,
-                        tint = tokens.accent,
-                        wellColor = wellColor,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Softify Wrapped",
-                            color = tokens.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Listening stats, top artists & most replayed tracks",
-                            color = tokens.textSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(wellColor)
-                            .border(1.dp, borderColor, RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "View",
-                            color = tokens.textPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = tokens.textSecondary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Updates & About group
-        item {
-            SettingsGroup(
-                title = "UPDATES & ABOUT",
-                cardColor = cardColor,
-                borderColor = borderColor,
-                labelColor = tokens.textMuted,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    SettingsIconTile(
-                        icon = Icons.Rounded.Info,
-                        tint = tokens.textPrimary,
-                        wellColor = wellColor,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Softify",
-                            color = tokens.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Kotlin + Compose Multiplatform · Fresh SQLite schema",
-                            color = tokens.textSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(wellColor)
-                            .border(1.dp, borderColor, RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = APP_VERSION,
-                            color = tokens.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-
-                if (onCheckUpdates != null) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                        thickness = 1.dp,
-                        color = borderColor,
-                    )
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            SettingsIconTile(
-                                icon = Icons.Rounded.SystemUpdateAlt,
-                                tint = tokens.accentCyan,
-                                wellColor = wellColor,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "Check for Updates",
-                                    color = tokens.textPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = updateStatus ?: "Sarthak-Cyb3r/softify-kmp releases",
-                                    color = tokens.textSecondary,
-                                    fontSize = 12.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (isCheckingUpdates) wellColor else Color.White)
-                                    .clickable(enabled = !isCheckingUpdates) {
-                                        scope.launch {
-                                            isCheckingUpdates = true
-                                            updateStatus = "Checking GitHub Releases..."
-                                            val rel = onCheckUpdates()
-                                            latestRelease = rel
-                                            updateStatus = if (rel != null) {
-                                                "Latest release: ${rel.tag}"
-                                            } else {
-                                                "No releases published yet"
-                                            }
-                                            isCheckingUpdates = false
-                                        }
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center,
+                                    .background(AccentBlue.copy(alpha = 0.18f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
-                                if (isCheckingUpdates) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Text(
-                                        text = if (latestRelease != null) "Recheck" else "Check",
-                                        color = Color.Black,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
+                                Text(
+                                    text = latestRelease.tag,
+                                    color = AccentBlue,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
+                            Text(
+                                text = "Release notes",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
-
-                        val rel = latestRelease
-                        if (rel != null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(AudioLabPalette.WellRadius))
-                                    .background(wellColor)
-                                    .border(1.dp, borderColor, RoundedCornerShape(AudioLabPalette.WellRadius))
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { notesExpanded = !notesExpanded },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(tokens.accent.copy(alpha = 0.16f))
-                                                .padding(horizontal = 9.dp, vertical = 3.dp),
-                                        ) {
-                                            Text(
-                                                text = rel.tag,
-                                                color = tokens.accent,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        Text(
-                                            text = "Release notes",
-                                            color = tokens.textPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = if (notesExpanded) {
-                                            Icons.Rounded.KeyboardArrowUp
-                                        } else {
-                                            Icons.Rounded.KeyboardArrowDown
-                                        },
-                                        contentDescription = if (notesExpanded) "Collapse notes" else "Expand notes",
-                                        tint = tokens.textSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                AnimatedVisibility(visible = notesExpanded) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = rel.notes.ifBlank { "No release notes provided for this build." },
-                                            color = tokens.textSecondary,
-                                            fontSize = 12.sp,
-                                            lineHeight = 18.sp,
-                                        )
-                                        if (rel.url.isNotBlank()) {
-                                            Text(
-                                                text = rel.url,
-                                                color = tokens.accentCyan,
-                                                fontSize = 11.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
+                        Icon(
+                            imageVector = if (notesExpanded) {
+                                Icons.Rounded.KeyboardArrowUp
+                            } else {
+                                Icons.Rounded.KeyboardArrowDown
+                            },
+                            contentDescription = if (notesExpanded) "Collapse notes" else "Expand notes",
+                            tint = Color(0xFF9E9E9E),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    AnimatedVisibility(visible = notesExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = latestRelease.notes.ifBlank { "No release notes provided for this build." },
+                                color = Color(0xFFB5B5BE),
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                            )
+                            if (latestRelease.url.isNotBlank()) {
+                                Text(
+                                    text = latestRelease.url,
+                                    color = AccentBlue,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -557,51 +1035,83 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsGroup(
-    title: String,
+private fun ViewModeToggleBar(
+    viewMode: SettingsViewMode,
     cardColor: Color,
     borderColor: Color,
-    labelColor: Color,
-    content: @Composable ColumnScope.() -> Unit,
+    onSelect: (SettingsViewMode) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            text = title,
-            color = labelColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.9.sp,
-            modifier = Modifier.padding(start = 6.dp),
+            text = "view",
+            color = Color(0xFF8E8E93),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 4.dp),
         )
-        Surface(
-            shape = RoundedCornerShape(AudioLabPalette.CardRadius),
-            color = cardColor,
-            border = BorderStroke(AudioLabPalette.BorderWidth, borderColor),
-            modifier = Modifier.fillMaxWidth(),
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(cardColor)
+                .border(1.dp, borderColor, RoundedCornerShape(50))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(content = content)
+            ViewModeChip(
+                label = "Grid",
+                icon = Icons.Rounded.GridView,
+                selected = viewMode == SettingsViewMode.GRID,
+                onClick = { onSelect(SettingsViewMode.GRID) },
+            )
+            ViewModeChip(
+                label = "List",
+                icon = Icons.Rounded.ViewAgenda,
+                selected = viewMode == SettingsViewMode.LIST,
+                onClick = { onSelect(SettingsViewMode.LIST) },
+            )
         }
     }
 }
 
 @Composable
-private fun SettingsIconTile(
+private fun ViewModeChip(
+    label: String,
     icon: ImageVector,
-    tint: Color,
-    wellColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
 ) {
-    Box(
+    val bg by animateColorAsState(
+        targetValue = if (selected) Color.White else Color.Transparent,
+        animationSpec = tween(160),
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color(0xFF0A0A0A) else Color(0xFF9E9E9E),
+        animationSpec = tween(160),
+    )
+    Row(
         modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(wellColor),
-        contentAlignment = Alignment.Center,
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
+            tint = fg,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
         )
     }
 }
