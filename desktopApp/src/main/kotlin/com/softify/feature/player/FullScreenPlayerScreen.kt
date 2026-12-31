@@ -517,19 +517,11 @@ fun FullScreenPlayerScreen(
                             )
                         }
 
-                        // Compact icon-only actions
+                        // Clean pill button only (no duplicate icons competing with top controls)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            FrostedCircleButton(
-                                icon = Icons.Rounded.QueueMusic,
-                                contentDescription = "Queue",
-                                tint = if (showQueue) tokens.accent else Color.White,
-                                sizeDp = 28,
-                                iconSizeDp = 15,
-                                onClick = { showQueue = !showQueue },
-                            )
                             FrostedCircleButton(
                                 icon = Icons.Rounded.GraphicEq,
                                 contentDescription = "Audio Lab",

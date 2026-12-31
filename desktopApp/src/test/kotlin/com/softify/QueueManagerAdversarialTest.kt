@@ -51,4 +51,18 @@ class QueueManagerAdversarialTest {
         qm.repeatMode = RepeatMode.ONE
         assertEquals("1", qm.advanceNext()?.id)
     }
+
+    @Test
+    fun appendRecommendationsAcceptsTracksWhereIdEqualsSourceId() {
+        val qm = QueueManager()
+        val seed = Track("ytm_seed", "ytm_seed", "Pehli Dafa", "Atif Aslam")
+        val rec1 = Track("ytm_r1", "ytm_r1", "Dil Diyan Gallan", "Atif Aslam")
+        val rec2 = Track("ytm_r2", "ytm_r2", "Phir Kabhi", "Arijit Singh")
+        qm.playSingle(seed)
+
+        val appended = qm.appendRecommendations(listOf(seed, rec1, rec1, rec2))
+        assertEquals(listOf("ytm_r1", "ytm_r2"), appended.map { it.id })
+        assertEquals(3, qm.queue.size)
+        assertEquals("ytm_r1", qm.peekNext()?.id)
+    }
 }

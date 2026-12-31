@@ -123,56 +123,59 @@ fun QueueSheet(
             )
             .padding(horizontal = if (embeddedInPlayer) 24.dp else 18.dp, vertical = if (embeddedInPlayer) 12.dp else 20.dp),
     ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Queue",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                val countSummary = when {
-                    queue.isEmpty() -> "No tracks queued"
-                    hasValidCurrent -> {
-                        val upCount = upcomingEntries.size
-                        val upWord = if (upCount == 1) "track" else "tracks"
-                        "$upCount $upWord up next · ${queue.size} total"
-                    }
-                    else -> {
-                        val word = if (queue.size == 1) "track" else "tracks"
-                        "${queue.size} $word"
-                    }
-                }
-                Text(
-                    text = countSummary,
-                    color = tokens.textSecondary,
-                    fontSize = 12.sp,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(QueuePillBg)
-                    .border(1.dp, QueueBorder, CircleShape)
-                    .clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
+        // Header (hide redundant Queue title + X button when embedded under player segmented pill)
+        if (!embeddedInPlayer) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Close Queue",
-                    tint = tokens.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Queue",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val countSummary = when {
+                        queue.isEmpty() -> "No tracks queued"
+                        hasValidCurrent -> {
+                            val upCount = upcomingEntries.size
+                            val upWord = if (upCount == 1) "track" else "tracks"
+                            "$upCount $upWord up next · ${queue.size} total"
+                        }
+                        else -> {
+                            val word = if (queue.size == 1) "track" else "tracks"
+                            "${queue.size} $word"
+                        }
+                    }
+                    Text(
+                        text = countSummary,
+                        color = tokens.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(QueuePillBg)
+                        .border(1.dp, QueueBorder, CircleShape)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Queue",
+                        tint = tokens.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
+            Spacer(Modifier.height(16.dp))
+        } else {
+            Spacer(Modifier.height(6.dp))
         }
-
-        Spacer(Modifier.height(16.dp))
 
         // Now Playing section
         if (currentTrack != null) {
@@ -198,8 +201,9 @@ fun QueueSheet(
             NowPlayingCard(
                 track = currentTrack,
                 accentColor = tokens.accent,
-                textSecondary = tokens.textSecondary,
-                textMuted = tokens.textMuted,
+                textSecondary = if (embeddedInPlayer) Color(0xB8FFFFFF) else tokens.textSecondary,
+                textMuted = if (embeddedInPlayer) Color(0x88FFFFFF) else tokens.textMuted,
+                embeddedInPlayer = embeddedInPlayer,
                 onClick = { onJumpTo(currentIndex) },
             )
             Spacer(Modifier.height(18.dp))
@@ -306,9 +310,10 @@ fun QueueSheet(
                                 isMuted = false,
                                 canMoveUp = idx > minReorderIdx,
                                 canMoveDown = idx < queue.lastIndex,
-                                textPrimary = tokens.textPrimary,
-                                textSecondary = tokens.textSecondary,
-                                textMuted = tokens.textMuted,
+                                textPrimary = if (embeddedInPlayer) Color.White else tokens.textPrimary,
+                                textSecondary = if (embeddedInPlayer) Color(0xB8FFFFFF) else tokens.textSecondary,
+                                textMuted = if (embeddedInPlayer) Color(0x88FFFFFF) else tokens.textMuted,
+                                embeddedInPlayer = embeddedInPlayer,
                                 onClick = { onJumpTo(idx) },
                                 onMoveUp = { onReorder(idx, idx - 1) },
                                 onMoveDown = { onReorder(idx, idx + 1) },
@@ -353,9 +358,10 @@ fun QueueSheet(
                                     isMuted = true,
                                     canMoveUp = false,
                                     canMoveDown = false,
-                                    textPrimary = tokens.textPrimary,
-                                    textSecondary = tokens.textSecondary,
-                                    textMuted = tokens.textMuted,
+                                    textPrimary = if (embeddedInPlayer) Color.White else tokens.textPrimary,
+                                    textSecondary = if (embeddedInPlayer) Color(0xB8FFFFFF) else tokens.textSecondary,
+                                    textMuted = if (embeddedInPlayer) Color(0x88FFFFFF) else tokens.textMuted,
+                                    embeddedInPlayer = embeddedInPlayer,
                                     onClick = { onJumpTo(idx) },
                                     onMoveUp = {},
                                     onMoveDown = {},
@@ -376,6 +382,7 @@ private fun NowPlayingCard(
     accentColor: Color,
     textSecondary: Color,
     textMuted: Color,
+    embeddedInPlayer: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -383,14 +390,21 @@ private fun NowPlayingCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.14f),
-                        QueueCardBg,
-                    ),
-                ),
+                if (embeddedInPlayer) {
+                    Brush.horizontalGradient(listOf(Color(0x28FFFFFF), Color(0x14FFFFFF)))
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.14f),
+                            QueueCardBg,
+                        ),
+                    )
+                },
             )
-            .border(1.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+            .then(
+                if (embeddedInPlayer) Modifier
+                else Modifier.border(1.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
+            )
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -465,6 +479,7 @@ private fun QueueTrackRow(
     textPrimary: Color,
     textSecondary: Color,
     textMuted: Color,
+    embeddedInPlayer: Boolean = false,
     onClick: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -475,8 +490,11 @@ private fun QueueTrackRow(
             .fillMaxWidth()
             .alpha(if (isMuted) 0.65f else 1f)
             .clip(RoundedCornerShape(12.dp))
-            .background(QueueCardBg)
-            .border(1.dp, Color(0x0DFFFFFF), RoundedCornerShape(12.dp))
+            .background(if (embeddedInPlayer) Color(0x16FFFFFF) else QueueCardBg)
+            .then(
+                if (embeddedInPlayer) Modifier
+                else Modifier.border(1.dp, Color(0x0DFFFFFF), RoundedCornerShape(12.dp)),
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -623,9 +641,8 @@ private fun EmptyQueueState(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(QueueCardBg.copy(alpha = 0.7f))
-            .border(1.dp, QueueBorder, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (textMuted == Color(0x88FFFFFF)) Color(0x12FFFFFF) else QueueCardBg.copy(alpha = 0.35f))
             .padding(horizontal = 24.dp, vertical = 32.dp),
         contentAlignment = Alignment.Center,
     ) {

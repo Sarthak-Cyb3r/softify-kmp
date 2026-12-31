@@ -88,6 +88,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun getSetting(key: String): String? {
         conn.prepareStatement("SELECT value FROM settings WHERE key = ?").use { ps ->
             ps.setString(1, key)
@@ -97,6 +98,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun setSetting(key: String, value: String) {
         conn.prepareStatement(
             "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -107,6 +109,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun toggleLike(track: Track): Boolean {
         val liked = isLiked(track.id)
         if (liked) {
@@ -132,6 +135,7 @@ class SoftifyDatabase(
         return true
     }
 
+    @Synchronized
     fun isLiked(trackId: String): Boolean {
         conn.prepareStatement("SELECT 1 FROM likes WHERE id = ?").use { ps ->
             ps.setString(1, trackId)
@@ -139,6 +143,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun listLikes(): List<Track> {
         val out = mutableListOf<Track>()
         conn.createStatement().use { st ->
@@ -162,6 +167,7 @@ class SoftifyDatabase(
         return out
     }
 
+    @Synchronized
     fun recordHistory(track: Track) {
         conn.prepareStatement(
             "INSERT INTO history(track_id, source_id, title, artist, album, duration_ms, cover_url, played_at) VALUES(?,?,?,?,?,?,?,?)",
@@ -178,6 +184,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun listHistory(limit: Int = 40): List<Track> {
         val out = mutableListOf<Track>()
         conn.prepareStatement(
@@ -205,6 +212,7 @@ class SoftifyDatabase(
         return out
     }
 
+    @Synchronized
     fun getCachedLyrics(trackId: String): SyncedLyrics? {
         conn.prepareStatement(
             "SELECT lines_json, plain_text, raw_lrc, is_synced, provider FROM lyrics_cache WHERE track_id = ?",
@@ -230,6 +238,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun saveLyrics(lyrics: SyncedLyrics) {
         conn.prepareStatement(
             "INSERT OR REPLACE INTO lyrics_cache(track_id, lines_json, plain_text, raw_lrc, is_synced, provider, updated_at) VALUES(?,?,?,?,?,?,?)",
@@ -245,6 +254,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun listMonochromeServers(): List<String> {
         val out = mutableListOf<String>()
         conn.createStatement().use { st ->

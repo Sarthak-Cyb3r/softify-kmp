@@ -48,7 +48,16 @@ class QueueManager(private val random: Random = Random.Default) {
             existing.add(t.id)
             existing.add(t.sourceId)
         }
-        val fresh = tracks.filter { existing.add(it.id) && existing.add(it.sourceId) }
+        val fresh = tracks.filter { track ->
+            val duplicate = track.id in existing || track.sourceId in existing
+            if (duplicate) {
+                false
+            } else {
+                existing.add(track.id)
+                existing.add(track.sourceId)
+                true
+            }
+        }
         if (fresh.isNotEmpty()) {
             _queue.addAll(fresh)
             _unshuffled.addAll(fresh)
