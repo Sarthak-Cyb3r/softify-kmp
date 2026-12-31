@@ -140,3 +140,57 @@ fn retry_forces_connection_close_header() {
         "retry must send Connection: close to avoid wedged sockets"
     );
 }
+
+#[test]
+fn background_prefetch_retries_transient_rate_limit_without_data_loss() {
+    struct RateLimitOnceFetcher {
+        data: Vec<u8>,
+        chunk1_attempts: AtomicUsize,
+    }
+    impl RangeFetcher for RateLimitOnceFetcher {
+        fn content_length(
+            &self,
+            _url: &str,
+            _headers: &[(String, String)],
+        ) -> Result<Option<u64>, FetchError> {
+            Ok(Some(self.data.len() as u64))
+        }
+        fn fetch_range(
+            &self,
+            _url: &str,
+            _headers: &[(String, String)],
+            start: u64,
+            end_inclusive: u64,
+        ) -> Result<Vec<u8>, FetchError> {
+            if start == 512 * 1024 {
+                let n = self.chunk1_attempts.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    return Err(FetchError::Transient("GET HTTP 429".into()));
+                }
+            }
+            let s = start as usize;
+            let e = (end_inclusive as usize + 1).min(self.data.len());
+            Ok(self.data[s..e].to_vec())
+        }
+    }
+
+    let data: Vec<u8> = (0..(2 * 1024 * 1024)).map(|i| (i % 199) as u8).collect();
+    let fetcher = Arc::new(RateLimitOnceFetcher {
+        data: data.clone(),
+        chunk1_attempts: AtomicUsize::new(0),
+    });
+    let mut src = RecoverableRangeSource::open(
+        fetcher.clone(),
+        "https://test.invalid/ratelimit.m4a".into(),
+        vec![],
+        None,
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    src.read_to_end(&mut out).unwrap();
+    assert_eq!(out, data);
+    assert!(
+        fetcher.chunk1_attempts.load(Ordering::SeqCst) >= 2,
+        "chunk 1 must retry HTTP 429 in background prefetch"
+    );
+}

@@ -1,6 +1,7 @@
 //! Seekable HTTP Range byte source with bounded read-ahead, backoff retry,
 //! and transparent URL refresh on 403/410/expiry.
 
+use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -53,10 +54,11 @@ impl ReqwestRangeFetcher {
         self.client.get_or_init(|| {
             reqwest::blocking::Client::builder()
                 .user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-                .pool_idle_timeout(Duration::from_secs(15))
+                .pool_idle_timeout(Duration::from_secs(20))
                 .tcp_keepalive(Duration::from_secs(10))
                 .connect_timeout(Duration::from_secs(8))
-                .timeout(Duration::from_secs(12))
+                .read_timeout(Duration::from_secs(12))
+                .timeout(Duration::from_secs(60))
                 .build()
                 .expect("blocking reqwest client")
         })
@@ -148,7 +150,18 @@ impl RangeFetcher for ReqwestRangeFetcher {
         if code == 403 || code == 410 {
             return Err(FetchError::ExpiredOrForbidden(code));
         }
-        if code == 429 || code >= 500 {
+        if code == 429 {
+            let retry_ms = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .map(|secs| (secs * 1000).clamp(250, 4_000))
+                .unwrap_or(650);
+            std::thread::sleep(Duration::from_millis(retry_ms));
+            return Err(FetchError::Transient(format!("GET HTTP 429 (slept {retry_ms}ms)")));
+        }
+        if code >= 500 {
             return Err(FetchError::Transient(format!("GET HTTP {code}")));
         }
         if code == 416 {
@@ -185,10 +198,12 @@ pub struct RecoverableRangeSource {
     max_retries: usize,
     cache_start: u64,
     cache_buf: Vec<u8>,
-    ahead: Option<(u64, Mutex<Receiver<Result<Vec<u8>, FetchError>>>)>,
+    ahead_queue: VecDeque<(u64, Mutex<Receiver<Result<Vec<u8>, FetchError>>>)>,
     pub refresh_count: usize,
     pub retry_count: usize,
 }
+
+const PREFETCH_DEPTH: usize = 2;
 
 impl RecoverableRangeSource {
     pub fn open(
@@ -204,12 +219,12 @@ impl RecoverableRangeSource {
             refresher,
             pos: 0,
             total_len: None,
-            // 2 MiB chunks with background next-chunk read-ahead eliminate mid-song stalls.
-            chunk_size: 2 * 1024 * 1024,
+            // 512 KiB chunks with 2-chunk retrying read-ahead prevent mid-song stalls & CDN 429 throttling.
+            chunk_size: 512 * 1024,
             max_retries: 6,
             cache_start: 0,
             cache_buf: Vec::new(),
-            ahead: None,
+            ahead_queue: VecDeque::new(),
             refresh_count: 0,
             retry_count: 0,
         };
@@ -217,26 +232,76 @@ impl RecoverableRangeSource {
         Ok(src)
     }
 
-    fn spawn_read_ahead(&mut self, next_offset: u64) {
-        if let Some(len) = self.total_len {
-            if next_offset >= len {
-                self.ahead = None;
-                return;
+    fn clear_prefetch(&mut self) {
+        self.ahead_queue.clear();
+    }
+
+    fn ensure_prefetch_from(&mut self, next_offset: u64) {
+        let cs = self.chunk_size as u64;
+        // Drop stale prefetches that are strictly before next_offset.
+        while let Some((s, _)) = self.ahead_queue.front() {
+            if *s < next_offset {
+                self.ahead_queue.pop_front();
+            } else {
+                break;
             }
         }
-        let end = match self.total_len {
-            Some(len) => (next_offset + self.chunk_size as u64 - 1).min(len - 1),
-            None => next_offset + self.chunk_size as u64 - 1,
+        // Only keep sequential upcoming chunks aligned to chunk_size boundaries from next_offset.
+        let mut cursor = match self.ahead_queue.back() {
+            Some((last_start, _)) if *last_start >= next_offset => last_start + cs,
+            _ => {
+                self.ahead_queue.clear();
+                next_offset
+            }
         };
-        let fetcher = self.fetcher.clone();
-        let url = self.url.clone();
-        let headers = self.headers.clone();
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let res = fetcher.fetch_range(&url, &headers, next_offset, end);
-            let _ = tx.send(res);
-        });
-        self.ahead = Some((next_offset, Mutex::new(rx)));
+        while self.ahead_queue.len() < PREFETCH_DEPTH {
+            if let Some(len) = self.total_len {
+                if cursor >= len {
+                    break;
+                }
+            }
+            let end = match self.total_len {
+                Some(len) => (cursor + cs - 1).min(len - 1),
+                None => cursor + cs - 1,
+            };
+            let fetcher = self.fetcher.clone();
+            let url = self.url.clone();
+            let headers = self.headers.clone();
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let mut last_err = FetchError::Transient("prefetch aborted".into());
+                for attempt in 0..=3 {
+                    let mut req_headers = headers.clone();
+                    if attempt >= 1 {
+                        req_headers.retain(|(k, _)| !k.eq_ignore_ascii_case("connection"));
+                        req_headers.push(("Connection".into(), "close".into()));
+                    }
+                    match fetcher.fetch_range(&url, &req_headers, cursor, end) {
+                        Ok(bytes) if !bytes.is_empty() => {
+                            let _ = tx.send(Ok(bytes));
+                            return;
+                        }
+                        Ok(_) => {
+                            last_err = FetchError::Transient("empty prefetch chunk".into());
+                        }
+                        Err(FetchError::ExpiredOrForbidden(c)) => {
+                            // Let foreground fill_cache_at refresh URL immediately.
+                            let _ = tx.send(Err(FetchError::ExpiredOrForbidden(c)));
+                            return;
+                        }
+                        Err(e) => {
+                            last_err = e;
+                        }
+                    }
+                    if attempt < 3 {
+                        std::thread::sleep(Duration::from_millis(150 * (1 << attempt)));
+                    }
+                }
+                let _ = tx.send(Err(last_err));
+            });
+            self.ahead_queue.push_back((cursor, Mutex::new(rx)));
+            cursor += cs;
+        }
     }
 
     fn probe_length(&mut self) -> Result<(), std::io::Error> {
@@ -269,7 +334,7 @@ impl RecoverableRangeSource {
             Ok((new_url, new_headers)) => {
                 self.url = new_url;
                 self.headers = new_headers;
-                self.ahead = None;
+                self.clear_prefetch();
                 self.refresh_count += 1;
                 true
             }
@@ -284,20 +349,33 @@ impl RecoverableRangeSource {
             }
         }
 
-        // Fast path: consume background-prefetched chunk when sequential playback crosses a boundary.
-        if let Some((ahead_start, rx)) = self.ahead.take() {
+        // Fast path: consume retrying background-prefetched chunk when crossing a boundary.
+        while let Some((ahead_start, rx)) = self.ahead_queue.pop_front() {
+            if ahead_start < offset {
+                continue;
+            }
             if ahead_start == offset {
                 if let Ok(guard) = rx.lock() {
-                    if let Ok(Ok(bytes)) = guard.recv() {
-                        if !bytes.is_empty() {
+                    match guard.recv() {
+                        Ok(Ok(bytes)) if !bytes.is_empty() => {
                             let n = bytes.len();
                             self.cache_start = offset;
                             self.cache_buf = bytes;
-                            self.spawn_read_ahead(offset + n as u64);
+                            self.ensure_prefetch_from(offset + n as u64);
                             return Ok(n);
                         }
+                        Ok(Err(FetchError::ExpiredOrForbidden(_))) => {
+                            // URL expired mid-stream: clear stale queue and refresh synchronously below.
+                            self.clear_prefetch();
+                            break;
+                        }
+                        _ => break,
                     }
                 }
+            } else {
+                // Non-sequential seek: discard mismatched queue.
+                self.clear_prefetch();
+                break;
             }
         }
 
@@ -338,7 +416,7 @@ impl RecoverableRangeSource {
                     }
                     self.cache_start = offset;
                     self.cache_buf = bytes;
-                    self.spawn_read_ahead(offset + n as u64);
+                    self.ensure_prefetch_from(offset + n as u64);
                     return Ok(n);
                 }
                 Err(FetchError::ExpiredOrForbidden(_)) if refreshes < 3 && self.try_refresh() => {
