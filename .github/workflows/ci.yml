@@ -63,3 +63,14 @@ jobs:
         with:
           name: Softify-KMP-Linux-x64
           path: dist/
+
+      - name: Render UI Screenshots (Headless Skia)
+        run: |
+          java -Djava.awt.headless=true -Djava.library.path=dist/lib -Djna.library.path=dist/lib -cp "dist/deps/*" com.softify.desktop.SnapshotRunnerKt ui-shots
+          ls -lh ui-shots/
+
+      - name: Upload UI Screenshots Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Softify-UI-Screenshots
+          path: ui-shots/*.png
