@@ -688,11 +688,12 @@ private fun CategoryGridRow(
         tiles.forEachIndexed { idx, tile ->
             val globalIdx = baseIndex + idx
             val backUrl = if (artworkUrls.isNotEmpty()) {
-                artworkUrls[(globalIdx * 3) % artworkUrls.size]
+                artworkUrls[(globalIdx * 2) % artworkUrls.size]
             } else null
             val frontUrl = if (artworkUrls.isNotEmpty()) {
-                val rawIdx = (globalIdx * 3 + 1) % artworkUrls.size
-                val safeIdx = if (artworkUrls.size > 1 && rawIdx == (globalIdx * 3) % artworkUrls.size) {
+                val baseIdx = (globalIdx * 2) % artworkUrls.size
+                val rawIdx = (globalIdx * 2 + 3) % artworkUrls.size
+                val safeIdx = if (artworkUrls.size > 1 && rawIdx == baseIdx) {
                     (rawIdx + 1) % artworkUrls.size
                 } else rawIdx
                 artworkUrls[safeIdx]

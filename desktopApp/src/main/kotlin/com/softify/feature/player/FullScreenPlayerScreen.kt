@@ -562,16 +562,7 @@ private fun AlbumArtworkCard(
                 )
             }
             .clip(artShape)
-            .background(Color(0x28141418))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    0.00f to ArtworkRimHairline,
-                    0.70f to Color(0x14FFFFFF),
-                    1.00f to Color.Transparent,
-                ),
-                shape = artShape,
-            ),
+            .background(Color(0x28141418)),
         contentAlignment = Alignment.Center,
     ) {
         if (!coverUrl.isNullOrBlank()) {

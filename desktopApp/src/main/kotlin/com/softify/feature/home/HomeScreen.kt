@@ -615,9 +615,10 @@ private fun RecentlyPlayedCard(
     Column(
         modifier = Modifier
             .width(168.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(12.dp))
             .hoverable(interaction)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Box(

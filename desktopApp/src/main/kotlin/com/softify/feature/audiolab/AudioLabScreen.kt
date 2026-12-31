@@ -1415,24 +1415,11 @@ private fun FxCardDeckWireframe(
                 }
                 Text(
                     text = "REVERB",
-                    color = Color(0x88F5F5F7),
+                    color = Color(0xD9F5F5F7),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 0.8.sp,
                     modifier = Modifier.align(Alignment.CenterStart),
-                )
-                Text(
-                    text = "REVERB",
-                    color = Color(0x66D4D4DC),
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .offset(x = 18.dp, y = (-6).dp)
-                        .rotate(90f),
                 )
             }
         }
