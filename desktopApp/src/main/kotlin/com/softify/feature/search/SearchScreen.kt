@@ -2,8 +2,12 @@ package com.softify.feature.search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -62,10 +67,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.lazy.LazyRow
-import com.softify.data.search.CompositeSearchEngine
-import com.softify.data.search.SearchSourceFilter
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +86,18 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.Track
+import com.softify.data.search.CompositeSearchEngine
+import com.softify.data.search.SearchSourceFilter
+import kotlinx.coroutines.delay
+
+private val StudioCanvas = Color(0xFF09090B)
+private val StudioCard = Color(0xFF141418)
+private val StudioElevated = Color(0xFF1D1D24)
+private val StudioPill = Color(0xFF202028)
+private val StudioTextPrimary = Color(0xFFF5F5F7)
+private val StudioTextSecondary = Color(0xFF9A9AA3)
+private val StudioTextMuted = Color(0xFF63636D)
+private val StudioLiveGreen = Color(0xFF4ADE80)
 
 private data class CategoryTile(
     val label: String,
@@ -98,7 +111,7 @@ private data class CategoryTile(
     val backIcon: ImageVector,
 )
 
-// Exact muted dark-pastel palette from Mochy search.jpg
+// Curated muted editorial pastel palette
 private val Olive = Color(0xFF5C4E38)
 private val Sage = Color(0xFF5A7658)
 private val Slate = Color(0xFF4D4F54)
@@ -174,10 +187,10 @@ fun SearchScreen(
     onClearHistory: () -> Unit = {},
 ) {
     val tokens = SoftifyTokens.current
-    val canvasColor = if (tokens.isGlass) tokens.background else Color(0xFF000000)
-    val surfaceColor = if (tokens.isGlass) tokens.card else Color(0xFF141416)
-    val searchBarColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
-    val pillColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
+    val canvasColor = if (tokens.isGlass) tokens.background else StudioCanvas
+    val cardColor = if (tokens.isGlass) tokens.card else StudioCard
+    val hoverColor = if (tokens.isGlass) tokens.cardHover else StudioElevated
+    val pillColor = if (tokens.isGlass) tokens.surfaceElevated else StudioPill
 
     var query by remember { mutableStateOf("") }
     var hasSearched by remember { mutableStateOf(false) }
@@ -215,24 +228,24 @@ fun SearchScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(canvasColor)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(
             text = "Search",
-            color = Color.White,
+            color = StudioTextPrimary,
             fontSize = 30.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.6).sp,
         )
 
-        // Borderless #1C1C1E rounded pill search bar
+        // Sleek borderless #141418 pill search bar (48.dp tall)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(48.dp)
                 .clip(RoundedCornerShape(50))
-                .background(searchBarColor)
+                .background(cardColor)
                 .padding(start = 18.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -240,8 +253,8 @@ fun SearchScreen(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(20.dp),
+                tint = StudioTextSecondary,
+                modifier = Modifier.size(19.dp),
             )
             Box(
                 modifier = Modifier.weight(1f),
@@ -249,9 +262,9 @@ fun SearchScreen(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search for tracks, albums, lyrics...",
-                        color = Color(0xFF8E8E93),
-                        fontSize = 15.sp,
+                        text = "Search tracks, artists, albums, or lyrics",
+                        color = StudioTextMuted,
+                        fontSize = 14.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -269,11 +282,11 @@ fun SearchScreen(
                     },
                     singleLine = true,
                     textStyle = TextStyle(
-                        color = Color.White,
-                        fontSize = 15.sp,
+                        color = StudioTextPrimary,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    cursorBrush = SolidColor(Color.White),
+                    cursorBrush = SolidColor(StudioTextPrimary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submitSearch(query) }),
                     modifier = Modifier.fillMaxWidth(),
@@ -284,7 +297,7 @@ fun SearchScreen(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF2C2C2E))
+                        .background(pillColor)
                         .clickable {
                             query = ""
                             hasSearched = false
@@ -298,8 +311,8 @@ fun SearchScreen(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear search",
-                        tint = Color(0xFFE5E5EA),
-                        modifier = Modifier.size(15.dp),
+                        tint = Color(0xFFDADAE0),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -307,60 +320,67 @@ fun SearchScreen(
             if (query.isNotBlank() || isSearching) {
                 Box(
                     modifier = Modifier
-                        .height(38.dp)
+                        .height(36.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White)
+                        .background(StudioTextPrimary)
                         .clickable(enabled = canSubmit) { submitSearch(query) }
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isSearching) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            color = Color(0xFF000000),
+                            modifier = Modifier.size(14.dp),
+                            color = StudioCanvas,
                             strokeWidth = 2.dp,
                         )
                     } else {
                         Text(
                             text = "Search",
-                            color = Color(0xFF000000),
+                            color = StudioCanvas,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
             }
         }
 
+        // Smooth borderless live autocomplete suggestions
         if (showSuggestions && suggestions.isNotEmpty() && query.trim().length >= 2) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(surfaceColor)
+                    .background(cardColor)
                     .padding(vertical = 6.dp),
             ) {
                 suggestions.take(6).forEach { suggestion ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val hovered by interaction.collectIsHoveredAsState()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 6.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (hovered) hoverColor else Color.Transparent)
+                            .hoverable(interaction)
                             .clickable {
                                 query = suggestion
                                 submitSearch(suggestion)
                             }
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = Color(0xFF8E8E93),
+                            tint = StudioTextMuted,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = suggestion,
-                            color = Color.White,
+                            color = StudioTextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -377,27 +397,27 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(surfaceColor)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardColor)
                         .padding(horizontal = 20.dp, vertical = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = Color.White,
+                        modifier = Modifier.size(18.dp),
+                        color = StudioTextPrimary,
                         strokeWidth = 2.dp,
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Searching catalog...",
-                            color = Color.White,
+                            color = StudioTextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             text = "Looking up \"$query\"",
-                            color = Color(0xFF8E8E93),
+                            color = StudioTextSecondary,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -423,14 +443,14 @@ fun SearchScreen(
                                 modifier = Modifier
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (selected) Color.White else pillColor)
+                                    .background(if (selected) StudioTextPrimary else pillColor)
                                     .clickable { sourceFilter = filter }
-                                    .padding(horizontal = 14.dp),
+                                    .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = filter.label,
-                                    color = if (selected) Color.Black else Color(0xFFE5E5EA),
+                                    color = if (selected) StudioCanvas else Color(0xFFDADAE0),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -438,6 +458,7 @@ fun SearchScreen(
                         }
                     }
                 }
+
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -445,9 +466,10 @@ fun SearchScreen(
                 ) {
                     Text(
                         text = "${filteredResults.size} ${if (filteredResults.size == 1) "result" else "results"}",
-                        color = Color(0xFF8E8E93),
+                        color = StudioTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                     if (isSearching) {
                         Row(
@@ -456,22 +478,24 @@ fun SearchScreen(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(12.dp),
-                                color = Color.White,
+                                color = StudioTextPrimary,
                                 strokeWidth = 1.5.dp,
                             )
-                            Text("Updating...", color = Color(0xFF8E8E93), fontSize = 12.sp)
+                            Text("Updating...", color = StudioTextSecondary, fontSize = 12.sp)
                         }
                     }
                 }
+
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(bottom = 28.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     itemsIndexed(filteredResults, key = { idx, t -> "${idx}_${t.id}" }) { _, track ->
                         SearchTrackRow(
                             track = track,
-                            wellColor = surfaceColor,
+                            wellColor = cardColor,
+                            hoverColor = hoverColor,
                             pillColor = pillColor,
                             onPlay = { onPlayTrack(track) },
                             onAddToQueue = { onAddToQueue(track) },
@@ -483,151 +507,150 @@ fun SearchScreen(
             }
 
             else -> {
-                val moodRows = remember { MoodsAndMoments.chunked(2) }
-                val genreRows = remember { Genres.chunked(2) }
-
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 28.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    if (hasSearched && !isSearching) {
-                        item(key = "no_results_hint") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 4.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(surfaceColor)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = Color(0xFF8E8E93),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = "No tracks found for \"$query\". Explore a mood or genre below.",
-                                    color = Color(0xFFAEAEB2),
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    val columns = when {
+                        maxWidth >= 960.dp -> 4
+                        maxWidth >= 600.dp -> 3
+                        else -> 2
                     }
+                    val moodRows = remember(columns) { MoodsAndMoments.chunked(columns) }
+                    val genreRows = remember(columns) { Genres.chunked(columns) }
 
-                    if (recentQueries.isNotEmpty()) {
-                        item(key = "recent_queries") {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (hasSearched && !isSearching) {
+                            item(key = "no_results_hint") {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 4.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(cardColor)
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Text(
-                                        text = "Recent searches",
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = StudioTextSecondary,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = "Clear",
-                                        color = Color(0xFF8E8E93),
+                                        text = "No tracks found for \"$query\". Explore a mood or genre below.",
+                                        color = StudioTextSecondary,
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(onClick = onClearHistory)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(recentQueries.take(10), key = { "hist_$it" }) { past ->
-                                        Box(
+                            }
+                        }
+
+                        if (recentQueries.isNotEmpty()) {
+                            item(key = "recent_queries") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Recent searches",
+                                            color = StudioTextPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "Clear",
+                                            color = StudioTextSecondary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
                                             modifier = Modifier
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(pillColor)
-                                                .clickable {
-                                                    query = past
-                                                    submitSearch(past)
-                                                }
-                                                .padding(horizontal = 14.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = past,
-                                                color = Color(0xFFE5E5EA),
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                            )
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable(onClick = onClearHistory)
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(recentQueries.take(12), key = { "hist_$it" }) { past ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(34.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(pillColor)
+                                                    .clickable {
+                                                        query = past
+                                                        submitSearch(past)
+                                                    }
+                                                    .padding(horizontal = 14.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = past,
+                                                    color = Color(0xFFDADAE0),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    item(key = "header_moods") {
-                        Text(
-                            text = "Moods & moments",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-                        )
-                    }
-
-                    items(moodRows, key = { row -> "mood_${row.first().label}" }) { row ->
-                        CategoryGridRow(
-                            pair = row,
-                            onSelect = { label ->
-                                val q = "$label music"
-                                query = q
-                                submitSearch(q)
-                            },
-                        )
-                    }
-
-                    item(key = "header_genres") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
+                        item(key = "header_moods") {
                             Text(
-                                text = "Genres",
-                                color = Color.White,
-                                fontSize = 22.sp,
+                                text = "Moods & moments",
+                                color = StudioTextPrimary,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.4).sp,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(Color(0xFF1C1C1E)),
+                                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
                             )
                         }
-                    }
 
-                    items(genreRows, key = { row -> "genre_${row.first().label}" }) { row ->
-                        CategoryGridRow(
-                            pair = row,
-                            onSelect = { label ->
-                                val q = "$label music"
-                                query = q
-                                submitSearch(q)
-                            },
-                        )
+                        items(moodRows, key = { row -> "mood_${columns}_${row.first().label}" }) { row ->
+                            CategoryGridRow(
+                                tiles = row,
+                                columns = columns,
+                                onSelect = { label ->
+                                    val q = "$label music"
+                                    query = q
+                                    submitSearch(q)
+                                },
+                            )
+                        }
+
+                        item(key = "header_genres") {
+                            Text(
+                                text = "Genres",
+                                color = StudioTextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
+                            )
+                        }
+
+                        items(genreRows, key = { row -> "genre_${columns}_${row.first().label}" }) { row ->
+                            CategoryGridRow(
+                                tiles = row,
+                                columns = columns,
+                                onSelect = { label ->
+                                    val q = "$label music"
+                                    query = q
+                                    submitSearch(q)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -637,21 +660,22 @@ fun SearchScreen(
 
 @Composable
 private fun CategoryGridRow(
-    pair: List<CategoryTile>,
+    tiles: List<CategoryTile>,
+    columns: Int,
     onSelect: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        pair.forEach { tile ->
+        tiles.forEach { tile ->
             MoodGenreTile(
                 tile = tile,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(tile.label) },
             )
         }
-        if (pair.size == 1) {
+        repeat(columns - tiles.size) {
             Spacer(modifier = Modifier.weight(1f))
         }
     }
@@ -664,22 +688,34 @@ private fun MoodGenreTile(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
     Box(
         modifier = modifier
-            .height(78.dp)
+            .height(86.dp)
             .clip(shape)
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(tile.startColor, tile.endColor),
                 ),
             )
+            .hoverable(interaction)
             .clickable(onClick = onClick),
     ) {
+        if (hovered) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x14FFFFFF)),
+            )
+        }
+
         // Back tilted overlapping mini rounded-10.dp card (-10°)
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .offset(x = (-30).dp, y = 2.dp)
+                .offset(x = (-30).dp, y = 4.dp)
                 .size(46.dp)
                 .graphicsLayer { rotationZ = -10f }
                 .shadow(
@@ -699,8 +735,8 @@ private fun MoodGenreTile(
             Icon(
                 imageVector = tile.backIcon,
                 contentDescription = null,
-                tint = Color(0xAAE5E5EA),
-                modifier = Modifier.size(20.dp),
+                tint = Color(0xAADADAE0),
+                modifier = Modifier.size(19.dp),
             )
         }
 
@@ -708,7 +744,7 @@ private fun MoodGenreTile(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .offset(x = (-6).dp, y = 10.dp)
+                .offset(x = (-6).dp, y = 12.dp)
                 .size(50.dp)
                 .graphicsLayer { rotationZ = 8f }
                 .shadow(
@@ -729,13 +765,13 @@ private fun MoodGenreTile(
                 imageVector = tile.icon,
                 contentDescription = null,
                 tint = Color(0xF2FFFFFF),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(21.dp),
             )
         }
 
         Text(
             text = tile.label,
-            color = Color.White,
+            color = StudioTextPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             lineHeight = 18.sp,
@@ -743,7 +779,7 @@ private fun MoodGenreTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 16.dp, end = 86.dp),
+                .padding(start = 16.dp, end = 88.dp),
         )
     }
 }
@@ -752,24 +788,36 @@ private fun MoodGenreTile(
 private fun SearchTrackRow(
     track: Track,
     wellColor: Color,
+    hoverColor: Color,
     pillColor: Color,
     onPlay: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: (() -> Unit)?,
     onTrackMenu: () -> Unit,
 ) {
-    // Completely borderless clean track row
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
+    val sourceTag = when {
+        track.id.startsWith("mono_") -> "FLAC"
+        track.id.startsWith("saavn_") -> "SAAVN"
+        track.isYoutube -> "YTM"
+        else -> null
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .background(if (hovered) hoverColor else Color.Transparent)
+            .hoverable(interaction)
             .clickable(onClick = onPlay)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(50.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(wellColor),
             contentAlignment = Alignment.Center,
@@ -785,103 +833,117 @@ private fun SearchTrackRow(
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = Color(0xFF8E8E93),
+                    tint = StudioTextMuted,
                     modifier = Modifier.size(20.dp),
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = track.title,
-                color = Color.White,
-                fontSize = 15.sp,
+                color = StudioTextPrimary,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val sourceTag = when {
-                track.id.startsWith("mono_") -> "FLAC"
-                track.id.startsWith("saavn_") -> "SAAVN"
-                track.isYoutube -> "YTM"
-                else -> null
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = listOfNotNull(
+                        track.artist,
+                        track.album?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    color = StudioTextSecondary,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (sourceTag != null) {
+                    val isFlac = sourceTag == "FLAC"
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isFlac) StudioLiveGreen.copy(alpha = 0.14f) else pillColor)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = sourceTag,
+                            color = if (isFlac) StudioLiveGreen else StudioTextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                        )
+                    }
+                }
             }
-            Text(
-                text = listOfNotNull(
-                    track.artist,
-                    track.album?.takeIf { it.isNotBlank() },
-                    sourceTag,
-                ).joinToString(" · "),
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         if (track.durationMs > 0L) {
             Text(
                 text = formatTrackDuration(track.durationMs),
-                color = Color(0xFF8E8E93),
+                color = StudioTextMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 10.dp),
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(pillColor)
-                    .clickable(onClick = onAddToQueue),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add to queue",
-                    tint = Color(0xFFD1D1D6),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            CircleActionButton(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Add to queue",
+                background = pillColor,
+                onClick = onAddToQueue,
+            )
             if (onAddToPlaylist != null) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(pillColor)
-                        .clickable(onClick = onAddToPlaylist),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlaylistAdd,
-                        contentDescription = "Add to playlist",
-                        tint = Color(0xFFD1D1D6),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(pillColor)
-                    .clickable(onClick = onTrackMenu),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "Track options",
-                    tint = Color(0xFFD1D1D6),
-                    modifier = Modifier.size(18.dp),
+                CircleActionButton(
+                    icon = Icons.Rounded.PlaylistAdd,
+                    contentDescription = "Add to playlist",
+                    background = pillColor,
+                    onClick = onAddToPlaylist,
                 )
             }
+            CircleActionButton(
+                icon = Icons.Rounded.MoreHoriz,
+                contentDescription = "Track options",
+                background = pillColor,
+                onClick = onTrackMenu,
+            )
         }
+    }
+}
+
+@Composable
+private fun CircleActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    background: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color(0xFFD1D1D9),
+            modifier = Modifier.size(17.dp),
+        )
     }
 }
 

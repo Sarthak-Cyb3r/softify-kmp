@@ -3,12 +3,17 @@ package com.softify.feature.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,8 +31,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
@@ -35,7 +39,6 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
@@ -66,7 +69,23 @@ import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.Playlist
 import com.softify.core.model.Track
 
+private val StudioCanvas = Color(0xFF09090B)
+private val StudioCard = Color(0xFF141418)
+private val StudioElevated = Color(0xFF1D1D24)
+private val StudioPill = Color(0xFF202028)
+private val StudioTextPrimary = Color(0xFFF5F5F7)
+private val StudioTextSecondary = Color(0xFF9A9AA3)
+private val StudioTextMuted = Color(0xFF63636D)
+
 private val LibraryTabs = listOf("All", "Liked", "Playlists", "History", "Queue")
+
+private data class LibraryStatSpec(
+    val tab: String,
+    val label: String,
+    val count: Int,
+    val coverUrl: String?,
+    val icon: ImageVector,
+)
 
 @Composable
 fun LibraryScreen(
@@ -82,29 +101,19 @@ fun LibraryScreen(
     onPlayAll: (List<Track>, Int) -> Unit = { list, i -> list.getOrNull(i)?.let(onPlayTrack) },
 ) {
     val tokens = SoftifyTokens.current
-    val canvasColor = if (tokens.isGlass) tokens.background else Color(0xFF000000)
-    val cardColor = if (tokens.isGlass) tokens.card else Color(0xFF141416)
-    val searchBarColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
-    val wellColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
-    val chipInactiveBg = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
+    val canvasColor = if (tokens.isGlass) tokens.background else StudioCanvas
+    val cardColor = if (tokens.isGlass) tokens.card else StudioCard
+    val hoverColor = if (tokens.isGlass) tokens.cardHover else StudioElevated
+    val pillColor = if (tokens.isGlass) tokens.surfaceElevated else StudioPill
 
     var tab by remember { mutableStateOf("All") }
     var libraryQuery by remember { mutableStateOf("") }
     var newPlaylistName by remember { mutableStateOf("") }
+    var showCreateBar by remember { mutableStateOf(false) }
 
     val allTracks = remember(likes, history, queue) {
         (likes + history + queue).distinctBy { it.id }
     }
-    val albumCount = remember(allTracks) {
-        allTracks.mapNotNull { it.album?.takeIf(String::isNotBlank)?.lowercase() }.distinct().size
-    }
-    val artistCount = remember(allTracks) {
-        allTracks.map { it.artist.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().size
-    }
-    val recentTracks = remember(history, allTracks) {
-        history.ifEmpty { allTracks }
-    }
-
     val normalizedQuery = libraryQuery.trim()
     val filteredPlaylists = remember(playlists, normalizedQuery) {
         if (normalizedQuery.isEmpty()) playlists
@@ -130,484 +139,502 @@ fun LibraryScreen(
         if (trimmed.isNotEmpty()) {
             onCreatePlaylist(trimmed)
             newPlaylistName = ""
+            showCreateBar = false
         }
+    }
+
+    val stats = remember(likes, playlists, history, queue) {
+        listOf(
+            LibraryStatSpec(
+                tab = "Liked",
+                label = "Liked",
+                count = likes.size,
+                coverUrl = likes.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
+                icon = Icons.Rounded.Favorite,
+            ),
+            LibraryStatSpec(
+                tab = "Playlists",
+                label = "Playlists",
+                count = playlists.size,
+                coverUrl = playlists.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
+                icon = Icons.Rounded.LibraryMusic,
+            ),
+            LibraryStatSpec(
+                tab = "History",
+                label = "History",
+                count = history.size,
+                coverUrl = history.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
+                icon = Icons.Rounded.History,
+            ),
+            LibraryStatSpec(
+                tab = "Queue",
+                label = "Queue",
+                count = queue.size,
+                coverUrl = queue.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl,
+                icon = Icons.Rounded.QueueMusic,
+            ),
+        )
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(canvasColor)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "Library",
-            color = Color.White,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
-        )
-
-        // Borderless #1C1C1E "Search your library" pill
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clip(RoundedCornerShape(50))
-                .background(searchBarColor)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(19.dp),
-            )
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (libraryQuery.isEmpty()) {
+        // Header + inline search pill on wide screens, stacked on narrow
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth >= 680.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = "Search your library",
-                        color = Color(0xFF8E8E93),
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "Library",
+                        color = StudioTextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                    )
+                    LibrarySearchPill(
+                        value = libraryQuery,
+                        onValueChange = { libraryQuery = it },
+                        background = cardColor,
+                        pillColor = pillColor,
+                        modifier = Modifier.width(300.dp),
                     )
                 }
-                BasicTextField(
-                    value = libraryQuery,
-                    onValueChange = { libraryQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    cursorBrush = SolidColor(Color.White),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (libraryQuery.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2C2C2E))
-                        .clickable { libraryQuery = "" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear filter",
-                        tint = Color(0xFFE5E5EA),
-                        modifier = Modifier.size(14.dp),
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Library",
+                        color = StudioTextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                    )
+                    LibrarySearchPill(
+                        value = libraryQuery,
+                        onValueChange = { libraryQuery = it },
+                        background = cardColor,
+                        pillColor = pillColor,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
 
-        // Clean borderless filter pills (NO Rewrap banner!)
+        // Borderless segmented filter pills + quick actions on desktop
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            LibraryTabs.forEach { name ->
-                val active = tab == name
-                Box(
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LibraryTabs.forEach { name ->
+                    val active = tab == name
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) StudioTextPrimary else pillColor)
+                            .clickable { tab = name }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = name,
+                            color = if (active) StudioCanvas else Color(0xFFDADAE0),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) Color.White else chipInactiveBg)
-                        .clickable { tab = name }
-                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                        .background(pillColor)
+                        .clickable {
+                            showCreateBar = !showCreateBar
+                            if (showCreateBar && tab != "Playlists" && tab != "All") {
+                                tab = "Playlists"
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = StudioTextPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "New playlist",
+                        color = StudioTextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+
+                if (tab != "Playlists" && filteredTracks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(StudioTextPrimary)
+                            .clickable { onPlayAll(filteredTracks, 0) }
+                            .padding(horizontal = 15.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = StudioCanvas,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Play all",
+                            color = StudioCanvas,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Inline playlist creator bar (always visible on Playlists tab, toggleable from All)
+        if (tab == "Playlists" || showCreateBar) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardColor)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pillColor)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (newPlaylistName.isEmpty()) {
+                        Text(
+                            text = "New playlist name...",
+                            color = StudioTextMuted,
+                            fontSize = 13.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = newPlaylistName,
+                        onValueChange = { newPlaylistName = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = StudioTextPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        cursorBrush = SolidColor(StudioTextPrimary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitPlaylist() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val canCreate = newPlaylistName.isNotBlank()
+                Box(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (canCreate) StudioTextPrimary else pillColor)
+                        .clickable(enabled = canCreate) { submitPlaylist() }
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = name,
-                        color = if (active) Color(0xFF000000) else Color(0xFFE5E5EA),
+                        text = "Create",
+                        color = if (canCreate) StudioCanvas else StudioTextMuted,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
         }
 
         when {
-            tab == "All" && normalizedQuery.isNotEmpty() -> {
-                if (filteredTracks.isEmpty() && filteredPlaylists.isEmpty()) {
-                    LibraryEmptyState(
-                        icon = Icons.Rounded.Search,
-                        title = "No matches found",
-                        subtitle = "Nothing in your library matched \"$normalizedQuery\".",
-                        cardColor = cardColor,
-                        wellColor = wellColor,
-                    )
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        contentPadding = PaddingValues(bottom = 28.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (filteredPlaylists.isNotEmpty()) {
-                            item(key = "filter_pl_header") {
-                                Text(
-                                    text = "Playlists (${filteredPlaylists.size})",
-                                    color = Color(0xFF8E8E93),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
-                                )
+            tab == "All" -> {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 32.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    // One sleek horizontal 4-column stat strip on desktop (2x2 below 640dp)
+                    if (normalizedQuery.isEmpty()) {
+                        item(key = "stat_strip") {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                if (maxWidth >= 640.dp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        stats.forEach { spec ->
+                                            LibraryStatCard(
+                                                spec = spec,
+                                                cardColor = cardColor,
+                                                hoverColor = hoverColor,
+                                                onClick = { tab = spec.tab },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            stats.take(2).forEach { spec ->
+                                                LibraryStatCard(
+                                                    spec = spec,
+                                                    cardColor = cardColor,
+                                                    hoverColor = hoverColor,
+                                                    onClick = { tab = spec.tab },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            stats.drop(2).forEach { spec ->
+                                                LibraryStatCard(
+                                                    spec = spec,
+                                                    cardColor = cardColor,
+                                                    hoverColor = hoverColor,
+                                                    onClick = { tab = spec.tab },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            items(filteredPlaylists, key = { "all_pl_${it.id}" }) { pl ->
-                                LibraryPlaylistRow(
-                                    playlist = pl,
-                                    wellColor = wellColor,
-                                    onOpen = { onOpenPlaylist(pl) },
-                                    onDelete = { onDeletePlaylist(pl) },
+                        }
+                    }
+
+                    // Playlists grid preview
+                    if (filteredPlaylists.isNotEmpty()) {
+                        item(key = "all_playlists_section") {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Playlists",
+                                        color = StudioTextPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.3).sp,
+                                    )
+                                    Text(
+                                        text = "${filteredPlaylists.size}",
+                                        color = StudioTextMuted,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = TextStyle(fontFeatureSettings = "tnum"),
+                                    )
+                                }
+                                PlaylistGrid(
+                                    playlists = filteredPlaylists,
+                                    cardColor = cardColor,
+                                    hoverColor = hoverColor,
+                                    wellColor = pillColor,
+                                    onOpen = onOpenPlaylist,
+                                    onDelete = onDeletePlaylist,
                                 )
                             }
                         }
-                        if (filteredTracks.isNotEmpty()) {
-                            item(key = "filter_tr_header") {
+                    }
+
+                    // Clean borderless track list
+                    if (filteredTracks.isNotEmpty()) {
+                        item(key = "all_tracks_header") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = "Tracks (${filteredTracks.size})",
-                                    color = Color(0xFF8E8E93),
-                                    fontSize = 12.sp,
+                                    text = if (normalizedQuery.isNotEmpty()) "Matching tracks" else "All tracks",
+                                    color = StudioTextPrimary,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.3).sp,
+                                )
+                                Text(
+                                    text = "${filteredTracks.size}",
+                                    color = StudioTextMuted,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(
-                                        start = 2.dp,
-                                        top = if (filteredPlaylists.isNotEmpty()) 12.dp else 4.dp,
-                                        bottom = 4.dp,
-                                    ),
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
                             }
-                            itemsIndexed(filteredTracks, key = { idx, t -> "all_${idx}_${t.id}" }) { idx, track ->
-                                LibraryTrackRow(
-                                    track = track,
-                                    wellColor = wellColor,
-                                    onClick = { onPlayAll(filteredTracks, idx) },
-                                )
-                            }
+                        }
+                        itemsIndexed(filteredTracks, key = { idx, t -> "all_${idx}_${t.id}" }) { idx, track ->
+                            LibraryTrackRow(
+                                track = track,
+                                wellColor = cardColor,
+                                hoverColor = hoverColor,
+                                pillColor = pillColor,
+                                onClick = { onPlayAll(filteredTracks, idx) },
+                            )
+                        }
+                    } else if (filteredPlaylists.isEmpty()) {
+                        item(key = "all_empty") {
+                            LibraryEmptyState(
+                                icon = if (normalizedQuery.isNotEmpty()) Icons.Rounded.Search else Icons.Rounded.LibraryMusic,
+                                title = if (normalizedQuery.isNotEmpty()) "No matches found" else "Your library is quiet",
+                                subtitle = if (normalizedQuery.isNotEmpty()) {
+                                    "Nothing in your library matched \"$normalizedQuery\"."
+                                } else {
+                                    "Like songs, play tracks, or create a playlist to build your collection."
+                                },
+                                cardColor = cardColor,
+                                wellColor = pillColor,
+                            )
                         }
                     }
                 }
             }
 
-            tab == "All" -> {
-                val songCovers = remember(allTracks) { allTracks.mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }.take(2) }
-                val playlistCovers = remember(playlists) { playlists.mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }.take(2) }
-                val albumCovers = remember(allTracks) {
-                    allTracks.filter { !it.album.isNullOrBlank() && !it.coverUrl.isNullOrBlank() }
-                        .distinctBy { it.album!!.lowercase() }
-                        .mapNotNull { it.coverUrl }
-                        .take(2)
-                }
-                val artistCovers = remember(allTracks) {
-                    allTracks.filter { !it.coverUrl.isNullOrBlank() }
-                        .distinctBy { it.artist.trim().lowercase() }
-                        .mapNotNull { it.coverUrl }
-                        .take(2)
-                }
-                val recentCovers = remember(recentTracks) { recentTracks.mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }.take(2) }
-                val likedCovers = remember(likes) { likes.mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }.take(2) }
-
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    // 2x2 borderless #141416 Bento Counter Cards
-                    item(key = "bento_row_1") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            BentoCounterCard(
-                                label = "Songs",
-                                count = allTracks.size,
-                                coverUrls = songCovers,
-                                primaryIcon = Icons.Rounded.MusicNote,
-                                secondaryIcon = Icons.Rounded.QueueMusic,
-                                cardColor = cardColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    tab = when {
-                                        history.isNotEmpty() -> "History"
-                                        likes.isNotEmpty() -> "Liked"
-                                        else -> "Queue"
-                                    }
-                                },
-                            )
-                            BentoCounterCard(
-                                label = "Playlists",
-                                count = playlists.size,
-                                coverUrls = playlistCovers,
-                                primaryIcon = Icons.Rounded.LibraryMusic,
-                                secondaryIcon = Icons.Rounded.MusicNote,
-                                cardColor = cardColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = { tab = "Playlists" },
+            tab == "Playlists" -> {
+                if (filteredPlaylists.isEmpty()) {
+                    LibraryEmptyState(
+                        icon = Icons.Rounded.LibraryMusic,
+                        title = if (normalizedQuery.isNotEmpty()) "No matching playlists" else "No playlists yet",
+                        subtitle = if (normalizedQuery.isNotEmpty()) {
+                            "Try a different filter or create a new playlist above."
+                        } else {
+                            "Create a playlist above to organize your favorite tracks."
+                        },
+                        cardColor = cardColor,
+                        wellColor = pillColor,
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        item(key = "playlist_count") {
+                            Text(
+                                text = "${filteredPlaylists.size} ${if (filteredPlaylists.size == 1) "playlist" else "playlists"}",
+                                color = StudioTextSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
                             )
                         }
-                    }
-
-                    item(key = "bento_row_2") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            BentoCounterCard(
-                                label = "Albums",
-                                count = albumCount,
-                                coverUrls = albumCovers,
-                                primaryIcon = Icons.Rounded.Album,
-                                secondaryIcon = Icons.Rounded.MusicNote,
+                        item(key = "playlist_grid_full") {
+                            PlaylistGrid(
+                                playlists = filteredPlaylists,
                                 cardColor = cardColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    tab = when {
-                                        likes.isNotEmpty() -> "Liked"
-                                        history.isNotEmpty() -> "History"
-                                        else -> "Queue"
-                                    }
-                                },
-                            )
-                            BentoCounterCard(
-                                label = "Artists",
-                                count = artistCount,
-                                coverUrls = artistCovers,
-                                primaryIcon = Icons.Rounded.Person,
-                                secondaryIcon = Icons.Rounded.MusicNote,
-                                cardColor = cardColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    tab = when {
-                                        history.isNotEmpty() -> "History"
-                                        likes.isNotEmpty() -> "Liked"
-                                        else -> "Queue"
-                                    }
-                                },
+                                hoverColor = hoverColor,
+                                wellColor = pillColor,
+                                onOpen = onOpenPlaylist,
+                                onDelete = onDeletePlaylist,
                             )
                         }
-                    }
-
-                    item(key = "bento_recent") {
-                        BentoWideCard(
-                            label = "Recently added",
-                            count = recentTracks.size,
-                            subtitle = recentTracks.firstOrNull()?.let { "${it.title} · ${it.artist}" }
-                                ?: "Your latest plays & queued tracks",
-                            coverUrls = recentCovers,
-                            primaryIcon = Icons.Rounded.History,
-                            secondaryIcon = Icons.Rounded.MusicNote,
-                            cardColor = cardColor,
-                            showPlayButton = recentTracks.isNotEmpty(),
-                            onPlay = { onPlayAll(recentTracks, 0) },
-                            onClick = { tab = if (history.isNotEmpty()) "History" else "Queue" },
-                        )
-                    }
-
-                    item(key = "bento_liked") {
-                        BentoWideCard(
-                            label = "Liked",
-                            count = likes.size,
-                            subtitle = likes.firstOrNull()?.let { "${it.title} · ${it.artist}" }
-                                ?: "Tap the heart on any song to save it here",
-                            coverUrls = likedCovers,
-                            primaryIcon = Icons.Rounded.Favorite,
-                            secondaryIcon = Icons.Rounded.MusicNote,
-                            cardColor = cardColor,
-                            showPlayButton = likes.isNotEmpty(),
-                            onPlay = { onPlayAll(likes, 0) },
-                            onClick = { tab = "Liked" },
-                        )
                     }
                 }
             }
 
             else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (filteredTracks.isEmpty()) {
+                    val (icon, title, subtitle) = when {
+                        normalizedQuery.isNotEmpty() -> Triple(
+                            Icons.Rounded.Search,
+                            "No matching tracks",
+                            "No tracks in $tab matched \"$normalizedQuery\".",
+                        )
+                        tab == "Liked" -> Triple(
+                            Icons.Rounded.FavoriteBorder,
+                            "No liked songs yet",
+                            "Tap the heart on any track to save it here.",
+                        )
+                        tab == "History" -> Triple(
+                            Icons.Rounded.History,
+                            "Nothing played yet",
+                            "Tracks you listen to will show up in your history.",
+                        )
+                        else -> Triple(
+                            Icons.Rounded.QueueMusic,
+                            "Your queue is empty",
+                            "Add tracks from Search or hit Play all to start listening.",
+                        )
+                    }
+                    LibraryEmptyState(
+                        icon = icon,
+                        title = title,
+                        subtitle = subtitle,
+                        cardColor = cardColor,
+                        wellColor = pillColor,
+                    )
+                } else {
                     val countLabel = when (tab) {
                         "Liked" -> "${filteredTracks.size} ${if (filteredTracks.size == 1) "liked track" else "liked tracks"}"
-                        "Playlists" -> "${filteredPlaylists.size} ${if (filteredPlaylists.size == 1) "playlist" else "playlists"}"
                         "History" -> "${filteredTracks.size} ${if (filteredTracks.size == 1) "recent track" else "recent tracks"}"
                         else -> "${filteredTracks.size} ${if (filteredTracks.size == 1) "queued track" else "queued tracks"}"
                     }
-                    Text(
-                        text = countLabel,
-                        color = Color(0xFF8E8E93),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (tab != "Playlists" && filteredTracks.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White)
-                                .clickable { onPlayAll(filteredTracks, 0) }
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color(0xFF000000),
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "Play All",
-                                color = Color(0xFF000000),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-
-                if (tab == "Playlists") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardColor)
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(wellColor)
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (newPlaylistName.isEmpty()) {
-                                Text(
-                                    text = "New playlist name...",
-                                    color = Color(0xFF8E8E93),
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = newPlaylistName,
-                                onValueChange = { newPlaylistName = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                cursorBrush = SolidColor(Color.White),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { submitPlaylist() }),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        val canCreate = newPlaylistName.isNotBlank()
-                        Box(
-                            modifier = Modifier
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (canCreate) Color.White else wellColor)
-                                .clickable(enabled = canCreate) { submitPlaylist() }
-                                .padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        item(key = "tab_count") {
                             Text(
-                                text = "Create",
-                                color = if (canCreate) Color(0xFF000000) else Color(0xFF8E8E93),
+                                text = countLabel,
+                                color = StudioTextSecondary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                             )
                         }
-                    }
-
-                    if (filteredPlaylists.isEmpty()) {
-                        LibraryEmptyState(
-                            icon = Icons.Rounded.LibraryMusic,
-                            title = if (normalizedQuery.isNotEmpty()) "No matching playlists" else "No playlists yet",
-                            subtitle = if (normalizedQuery.isNotEmpty()) {
-                                "Try a different filter or create a new playlist above."
-                            } else {
-                                "Create a playlist above to organize your favorite tracks."
-                            },
-                            cardColor = cardColor,
-                            wellColor = wellColor,
-                        )
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            contentPadding = PaddingValues(bottom = 28.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            items(filteredPlaylists, key = { it.id }) { pl ->
-                                LibraryPlaylistRow(
-                                    playlist = pl,
-                                    wellColor = wellColor,
-                                    onOpen = { onOpenPlaylist(pl) },
-                                    onDelete = { onDeletePlaylist(pl) },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    if (filteredTracks.isEmpty()) {
-                        val (icon, title, subtitle) = when {
-                            normalizedQuery.isNotEmpty() -> Triple(
-                                Icons.Rounded.Search,
-                                "No matching tracks",
-                                "No tracks in $tab matched \"$normalizedQuery\".",
+                        itemsIndexed(filteredTracks, key = { idx, t -> "${tab}_${idx}_${t.id}" }) { idx, track ->
+                            LibraryTrackRow(
+                                track = track,
+                                wellColor = cardColor,
+                                hoverColor = hoverColor,
+                                pillColor = pillColor,
+                                onClick = { onPlayAll(filteredTracks, idx) },
                             )
-                            tab == "Liked" -> Triple(
-                                Icons.Rounded.FavoriteBorder,
-                                "No liked songs yet",
-                                "Tap the heart on any track to save it here.",
-                            )
-                            tab == "History" -> Triple(
-                                Icons.Rounded.History,
-                                "Nothing played yet",
-                                "Tracks you listen to will show up in your history.",
-                            )
-                            else -> Triple(
-                                Icons.Rounded.QueueMusic,
-                                "Your queue is empty",
-                                "Add tracks from Search or hit Play All to start listening.",
-                            )
-                        }
-                        LibraryEmptyState(
-                            icon = icon,
-                            title = title,
-                            subtitle = subtitle,
-                            cardColor = cardColor,
-                            wellColor = wellColor,
-                        )
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            contentPadding = PaddingValues(bottom = 28.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            itemsIndexed(filteredTracks, key = { idx, t -> "${tab}_${idx}_${t.id}" }) { idx, track ->
-                                LibraryTrackRow(
-                                    track = track,
-                                    wellColor = wellColor,
-                                    onClick = { onPlayAll(filteredTracks, idx) },
-                                )
-                            }
                         }
                     }
                 }
@@ -617,232 +644,226 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun BentoCounterCard(
-    label: String,
-    count: Int,
-    coverUrls: List<String>,
-    primaryIcon: ImageVector,
-    secondaryIcon: ImageVector,
-    cardColor: Color,
+private fun LibrarySearchPill(
+    value: String,
+    onValueChange: (String) -> Unit,
+    background: Color,
+    pillColor: Color,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
+    Row(
         modifier = modifier
-            .height(126.dp)
-            .clip(shape)
-            .background(cardColor)
-            .clickable(onClick = onClick),
+            .height(42.dp)
+            .clip(RoundedCornerShape(50))
+            .background(background)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        // Subtle understated peeking tilted tiles tucked bottom-right (no borders)
-        BentoPeekBadge(
-            coverUrl = coverUrls.getOrNull(1),
-            icon = secondaryIcon,
-            sizeDp = 50,
-            rotation = -11f,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = (-22).dp, y = 18.dp),
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = StudioTextSecondary,
+            modifier = Modifier.size(17.dp),
         )
-        BentoPeekBadge(
-            coverUrl = coverUrls.getOrNull(0),
-            icon = primaryIcon,
-            sizeDp = 56,
-            rotation = 8f,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 12.dp, y = 16.dp),
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Text(
-                text = label,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = count.toString(),
-                color = Color(0xFF8E8E93),
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1).sp,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BentoWideCard(
-    label: String,
-    count: Int,
-    subtitle: String,
-    coverUrls: List<String>,
-    primaryIcon: ImageVector,
-    secondaryIcon: ImageVector,
-    cardColor: Color,
-    showPlayButton: Boolean,
-    onPlay: () -> Unit,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(114.dp)
-            .clip(shape)
-            .background(cardColor)
-            .clickable(onClick = onClick),
-    ) {
-        BentoPeekBadge(
-            coverUrl = coverUrls.getOrNull(1),
-            icon = secondaryIcon,
-            sizeDp = 58,
-            rotation = -10f,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = (-34).dp, y = 18.dp),
-        )
-        BentoPeekBadge(
-            coverUrl = coverUrls.getOrNull(0),
-            icon = primaryIcon,
-            sizeDp = 64,
-            rotation = 8f,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 8.dp, y = 14.dp),
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
+            if (value.isEmpty()) {
                 Text(
-                    text = label,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = count.toString(),
-                        color = Color(0xFF8E8E93),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp,
-                    )
-                    if (showPlayButton) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .clickable(onClick = onPlay),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play $label",
-                                tint = Color(0xFF000000),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    color = Color(0xFF8E8E93),
-                    fontSize = 12.sp,
+                    text = "Filter library...",
+                    color = StudioTextMuted,
+                    fontSize = 13.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = StudioTextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                cursorBrush = SolidColor(StudioTextPrimary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(pillColor)
+                    .clickable { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear filter",
+                    tint = Color(0xFFDADAE0),
+                    modifier = Modifier.size(12.dp),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun BentoPeekBadge(
-    coverUrl: String?,
-    icon: ImageVector,
-    sizeDp: Int,
-    rotation: Float,
+private fun LibraryStatCard(
+    spec: LibraryStatSpec,
+    cardColor: Color,
+    hoverColor: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
     Box(
         modifier = modifier
-            .size(sizeDp.dp)
-            .graphicsLayer { rotationZ = rotation }
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                ambientColor = Color(0x88000000),
-                spotColor = Color(0x88000000),
-            )
-            .clip(shape)
-            .background(Color(0xFF1D1D20)),
-        contentAlignment = Alignment.Center,
+            .height(96.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (hovered) hoverColor else cardColor)
+            .hoverable(interaction)
+            .clickable(onClick = onClick),
     ) {
-        if (!coverUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alpha = 0.86f,
-                modifier = Modifier.fillMaxSize(),
+        // Subtle peeking tilted cover art
+        val peekShape = RoundedCornerShape(10.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 10.dp, y = 12.dp)
+                .size(56.dp)
+                .graphicsLayer { rotationZ = 10f }
+                .shadow(
+                    elevation = 8.dp,
+                    shape = peekShape,
+                    ambientColor = Color(0x88000000),
+                    spotColor = Color(0x88000000),
+                )
+                .clip(peekShape)
+                .background(Color(0xFF202028)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!spec.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = spec.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.88f,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = spec.icon,
+                    contentDescription = null,
+                    tint = Color(0x38FFFFFF),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = spec.label,
+                color = StudioTextSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color(0x38FFFFFF),
-                modifier = Modifier.size((sizeDp * 0.44f).dp),
+            Text(
+                text = spec.count.toString(),
+                color = StudioTextPrimary,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
             )
         }
     }
 }
 
 @Composable
-private fun LibraryPlaylistRow(
+private fun PlaylistGrid(
+    playlists: List<Playlist>,
+    cardColor: Color,
+    hoverColor: Color,
+    wellColor: Color,
+    onOpen: (Playlist) -> Unit,
+    onDelete: (Playlist) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 960.dp -> 4
+            maxWidth >= 640.dp -> 3
+            else -> 2
+        }
+        val rows = remember(playlists, columns) { playlists.chunked(columns) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            rows.forEach { rowPlaylists ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    rowPlaylists.forEach { playlist ->
+                        PlaylistCard(
+                            playlist = playlist,
+                            cardColor = cardColor,
+                            hoverColor = hoverColor,
+                            wellColor = wellColor,
+                            onOpen = { onOpen(playlist) },
+                            onDelete = { onDelete(playlist) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(columns - rowPlaylists.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistCard(
     playlist: Playlist,
+    cardColor: Color,
+    hoverColor: Color,
     wellColor: Color,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (hovered) hoverColor else cardColor)
+            .hoverable(interaction)
             .clickable(onClick = onOpen)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .fillMaxWidth()
+                .aspectRatio(1.1f)
+                .clip(RoundedCornerShape(12.dp))
                 .background(wellColor),
             contentAlignment = Alignment.Center,
         ) {
@@ -857,54 +878,45 @@ private fun LibraryPlaylistRow(
                 Icon(
                     imageVector = Icons.Rounded.LibraryMusic,
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                    tint = StudioTextSecondary,
+                    modifier = Modifier.size(34.dp),
                 )
             }
+            if (hovered) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xB809090B))
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete playlist",
+                        tint = StudioTextPrimary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = playlist.name,
-                color = Color.White,
-                fontSize = 15.sp,
+                color = StudioTextPrimary,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${playlist.trackIds.size} ${if (playlist.trackIds.size == 1) "track" else "tracks"}",
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(wellColor)
-                    .clickable(onClick = onDelete),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete playlist",
-                    tint = Color(0xFF8E8E93),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(18.dp),
+                color = StudioTextSecondary,
+                fontSize = 12.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }
     }
@@ -914,14 +926,21 @@ private fun LibraryPlaylistRow(
 private fun LibraryTrackRow(
     track: Track,
     wellColor: Color,
+    hoverColor: Color,
+    pillColor: Color,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .background(if (hovered) hoverColor else Color.Transparent)
+            .hoverable(interaction)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -942,7 +961,7 @@ private fun LibraryTrackRow(
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = Color(0xFF8E8E93),
+                    tint = StudioTextMuted,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -954,8 +973,8 @@ private fun LibraryTrackRow(
         ) {
             Text(
                 text = track.title,
-                color = Color.White,
-                fontSize = 15.sp,
+                color = StudioTextPrimary,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -965,8 +984,8 @@ private fun LibraryTrackRow(
                     track.artist,
                     track.album?.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
+                color = StudioTextSecondary,
+                fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -974,24 +993,25 @@ private fun LibraryTrackRow(
         if (track.durationMs > 0L) {
             Text(
                 text = formatDuration(track.durationMs),
-                color = Color(0xFF8E8E93),
+                color = StudioTextMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 10.dp),
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
         Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(wellColor)
+                .background(if (hovered) StudioTextPrimary else pillColor)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = "Play",
-                tint = Color.White,
+                tint = if (hovered) StudioCanvas else StudioTextPrimary,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -1011,7 +1031,7 @@ private fun LibraryEmptyState(
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(cardColor)
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 34.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1025,19 +1045,19 @@ private fun LibraryEmptyState(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
+                tint = StudioTextPrimary,
                 modifier = Modifier.size(22.dp),
             )
         }
         Text(
             text = title,
-            color = Color.White,
+            color = StudioTextPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
             text = subtitle,
-            color = Color(0xFF8E8E93),
+            color = StudioTextSecondary,
             fontSize = 13.sp,
         )
     }

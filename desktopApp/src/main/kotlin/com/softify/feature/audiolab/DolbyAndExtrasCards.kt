@@ -1,5 +1,6 @@
 package com.softify.feature.audiolab
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,11 +10,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +61,8 @@ private val VOCAL_MODES = listOf(
 )
 
 /**
- * 3D Sims perspective room preview matching audio_fx.jpg —
- * #0B0B0D inner rounded box, perspective wireframe room + floor grid, glowing colored spheres
- * with vertical drop stems to translucent ellipses on the floor.
+ * 3D Sims perspective room chamber — #0E0E12 obsidian well, crisp perspective wireframe room
+ * + subtle 4×4 floor grid, glowing spatial orbs with drop stems and floor ellipses.
  */
 @Composable
 fun ThreeDSimsCubeCanvas(
@@ -88,15 +95,15 @@ fun ThreeDSimsCubeCanvas(
 
     Canvas(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(LabInnerRoomBg),
     ) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
         val cy = h * 0.54f
-        val boxW = min(w * 0.36f, 152.dp.toPx())
-        val boxH = min(h * 0.44f, 68.dp.toPx())
+        val boxW = min(w * 0.42f, 156.dp.toPx())
+        val boxH = min(h * 0.46f, 68.dp.toPx())
         val boxD = boxW * 0.72f
 
         val cosY = cos(yaw)
@@ -106,7 +113,6 @@ fun ThreeDSimsCubeCanvas(
         val sinP = sin(pitch)
 
         fun project(x: Float, y: Float, z: Float): Offset {
-            // Yaw around Y then tilt slightly downward to reveal floor grid
             val rx = x * cosY - z * sinY
             val rz1 = x * sinY + z * cosY
             val ry = y * cosP - rz1 * sinP
@@ -119,8 +125,7 @@ fun ThreeDSimsCubeCanvas(
         val hh = boxH / 2f
         val hd = boxD / 2f
 
-        // 4×4 perspective floor grid (y = +hh)
-        val gridColor = if (enabled) Color(0xFF28282C) else Color(0xFF1A1A1D)
+        val gridColor = if (enabled) Color(0xFF23232D) else Color(0xFF18181F)
         val gridSteps = 4
         for (i in 1 until gridSteps) {
             val t = -1f + 2f * (i.toFloat() / gridSteps)
@@ -138,7 +143,6 @@ fun ThreeDSimsCubeCanvas(
             )
         }
 
-        // Room wireframe vertices
         val flt = project(-hw, -hh, -hd)
         val frt = project(hw, -hh, -hd)
         val frb = project(hw, hh, -hd)
@@ -149,15 +153,13 @@ fun ThreeDSimsCubeCanvas(
         val brb = project(hw, hh, hd)
         val blb = project(-hw, hh, hd)
 
-        val frontEdge = if (enabled) Color(0x88FFFFFF) else Color(0x36FFFFFF)
-        val backEdge = if (enabled) Color(0x3AFFFFFF) else Color(0x1EFFFFFF)
-        val stemColor = if (enabled) Color(0x36FFFFFF) else Color(0x18FFFFFF)
+        val frontEdge = if (enabled) Color(0x78F5F5F7) else Color(0x2EF5F5F7)
+        val backEdge = if (enabled) Color(0x32F5F5F7) else Color(0x18F5F5F7)
+        val stemColor = if (enabled) Color(0x32F5F5F7) else Color(0x16F5F5F7)
 
-        // Back face
         listOf(blt to brt, brt to brb, brb to blb, blb to blt).forEach { (a, b) ->
             drawLine(backEdge, a, b, strokeWidth = 0.9.dp.toPx())
         }
-        // Depth & front edges
         listOf(
             flt to blt, frt to brt, frb to brb, flb to blb,
             flt to frt, frt to frb, frb to flb, flb to flt,
@@ -166,8 +168,8 @@ fun ThreeDSimsCubeCanvas(
         }
 
         val spread = (widthPct.coerceIn(0, 100) / 100f).coerceAtLeast(0.28f)
-        val alpha = if (enabled) 1f else 0.38f
-        val haloPulse = 1f + pulse * 0.24f
+        val alpha = if (enabled) 1f else 0.36f
+        val haloPulse = 1f + pulse * 0.22f
         val drift = if (enabled) sin(pulse * PI.toFloat()) * 3.dp.toPx() else 0f
 
         data class SpatialOrb(
@@ -180,27 +182,19 @@ fun ThreeDSimsCubeCanvas(
         )
 
         val orbs = listOf(
-            // Back-left blue orb
             SpatialOrb(-hw * 0.56f * spread, -hh * 0.08f + drift, hd * 0.25f, Color(0xFF38BDF8), 4.6f, 1.0f),
-            // Back-center amber/gold orb
             SpatialOrb(-hw * 0.08f, -hh * 0.28f - drift * 0.6f, hd * 0.34f, Color(0xFFFACC15), 4.8f, 1.0f),
-            // Back-right pink orb
             SpatialOrb(hw * 0.42f * spread, -hh * 0.14f + drift * 0.5f, hd * 0.28f, Color(0xFFF472B6), 4.8f, 1.0f),
-            // Center-front bright white core
             SpatialOrb(-hw * 0.02f, hh * 0.16f - drift * 0.3f, -hd * 0.08f, Color(0xFFE5F4FF), 5.6f, 1.5f),
-            // Center-right teal/green orb
             SpatialOrb(hw * 0.22f * spread, hh * 0.12f + drift * 0.4f, -hd * 0.18f, Color(0xFF2DD4BF), 5.0f, 1.4f),
-            // Deep-left soft lavender orb
             SpatialOrb(-hw * 0.26f * spread, hh * 0.06f - drift * 0.4f, -hd * 0.24f, Color(0xFFC084FC), 3.6f, 0.9f),
         )
 
-        // Draw floor ellipses and vertical drop stems first so spheres float cleanly on top
         orbs.forEach { orb ->
             val p = project(orb.x, orb.y, orb.z)
             val floor = project(orb.x, hh, orb.z)
             val rPx = orb.radiusDp.dp.toPx()
 
-            // Vertical drop stem to floor
             drawLine(
                 color = stemColor,
                 start = p,
@@ -208,7 +202,6 @@ fun ThreeDSimsCubeCanvas(
                 strokeWidth = 0.8.dp.toPx(),
                 cap = StrokeCap.Round,
             )
-            // Translucent perspective floor ellipse
             val rx = rPx * 1.35f * orb.floorScale
             val ry = rx * 0.42f
             drawOval(
@@ -218,19 +211,18 @@ fun ThreeDSimsCubeCanvas(
             )
         }
 
-        // Draw glowing colored spheres with subtle specular highlights
         orbs.forEach { orb ->
             val p = project(orb.x, orb.y, orb.z)
             val rPx = orb.radiusDp.dp.toPx()
 
             drawCircle(
-                color = orb.color.copy(alpha = 0.16f * alpha),
-                radius = rPx * 2.5f * haloPulse,
+                color = orb.color.copy(alpha = 0.15f * alpha),
+                radius = rPx * 2.4f * haloPulse,
                 center = p,
             )
             drawCircle(
-                color = orb.color.copy(alpha = 0.34f * alpha),
-                radius = rPx * 1.55f,
+                color = orb.color.copy(alpha = 0.32f * alpha),
+                radius = rPx * 1.5f,
                 center = p,
             )
             drawCircle(
@@ -238,10 +230,9 @@ fun ThreeDSimsCubeCanvas(
                 radius = rPx,
                 center = p,
             )
-            // Crisp specular glint
             drawCircle(
                 color = Color.White.copy(alpha = 0.72f * alpha),
-                radius = rPx * 0.32f,
+                radius = rPx * 0.3f,
                 center = Offset(p.x - rPx * 0.28f, p.y - rPx * 0.28f),
             )
         }
@@ -253,187 +244,288 @@ fun DolbyAndExtrasCards(
     config: AudioLabConfig,
     onConfigChange: (AudioLabConfig) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Dolby Atmos Surround
-        LabCard(
-            title = "Dolby Atmos Surround",
-            subtitle = "Deep bass warmth & crisp airy stage",
-            checked = config.dolbyAtmosEnabled,
-            onToggle = { enabled ->
-                onConfigChange(
-                    config.copy(
-                        dolbyAtmosEnabled = enabled,
-                        widening3dEnabled = enabled || config.widening3dEnabled,
-                        loudnessContour = enabled || config.loudnessContour,
-                        crossfeedEnabled = enabled || config.crossfeedEnabled,
-                    ),
-                )
-            },
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isWide = maxWidth >= 680.dp
 
-        // BS2B Headphone Crossfeed
-        LabCard(
-            title = "BS2B Crossfeed",
-            subtitle = "Natural speaker-like imaging for headphones",
-            checked = config.crossfeedEnabled,
-            onToggle = { onConfigChange(config.copy(crossfeedEnabled = it)) },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (isWide) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    CROSSFEED_PRESETS.forEach { (label, pct) ->
-                        val active = config.crossfeedPct == pct
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) Color.White else Color(0xFF28282B))
-                                .clickable {
-                                    onConfigChange(config.copy(crossfeedEnabled = true, crossfeedPct = pct))
-                                }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) Color.Black else Color(0xFFD1D1D6),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                    LabCard(
+                        title = "Dolby Atmos Surround",
+                        subtitle = "Deep bass warmth & crisp airy stage",
+                        checked = config.dolbyAtmosEnabled,
+                        onToggle = { enabled ->
+                            onConfigChange(
+                                config.copy(
+                                    dolbyAtmosEnabled = enabled,
+                                    widening3dEnabled = enabled || config.widening3dEnabled,
+                                    loudnessContour = enabled || config.loudnessContour,
+                                    crossfeedEnabled = enabled || config.crossfeedEnabled,
+                                ),
                             )
-                        }
-                    }
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    CrossfeedCard(
+                        config = config,
+                        onConfigChange = onConfigChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
-                CapsuleSliderRow(
-                    label = "Blend",
-                    valueText = "${config.crossfeedPct}%",
-                    value = config.crossfeedPct.toFloat(),
-                    valueRange = 0f..100f,
-                    enabled = config.crossfeedEnabled,
-                    onValueChange = { onConfigChange(config.copy(crossfeedPct = it.toInt())) },
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    LabCard(
+                        title = "Loudness Contour",
+                        subtitle = "Dynamic bass/treble balance at lower volumes",
+                        checked = config.loudnessContour,
+                        onToggle = { onConfigChange(config.copy(loudnessContour = it)) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    LabCard(
+                        title = "Loudness Normalization",
+                        subtitle = "Keeps track volume consistent across albums",
+                        checked = config.loudnessNorm,
+                        onToggle = { onConfigChange(config.copy(loudnessNorm = it)) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    PitchShiftCard(
+                        config = config,
+                        onConfigChange = onConfigChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    VocalSeparatorCard(
+                        config = config,
+                        onConfigChange = onConfigChange,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            } else {
+                LabCard(
+                    title = "Dolby Atmos Surround",
+                    subtitle = "Deep bass warmth & crisp airy stage",
+                    checked = config.dolbyAtmosEnabled,
+                    onToggle = { enabled ->
+                        onConfigChange(
+                            config.copy(
+                                dolbyAtmosEnabled = enabled,
+                                widening3dEnabled = enabled || config.widening3dEnabled,
+                                loudnessContour = enabled || config.loudnessContour,
+                                crossfeedEnabled = enabled || config.crossfeedEnabled,
+                            ),
+                        )
+                    },
                 )
+                CrossfeedCard(config = config, onConfigChange = onConfigChange)
+                LabCard(
+                    title = "Loudness Contour",
+                    subtitle = "Dynamic bass/treble balance at lower volumes",
+                    checked = config.loudnessContour,
+                    onToggle = { onConfigChange(config.copy(loudnessContour = it)) },
+                )
+                LabCard(
+                    title = "Loudness Normalization",
+                    subtitle = "Keeps track volume consistent across albums",
+                    checked = config.loudnessNorm,
+                    onToggle = { onConfigChange(config.copy(loudnessNorm = it)) },
+                )
+                PitchShiftCard(config = config, onConfigChange = onConfigChange)
+                VocalSeparatorCard(config = config, onConfigChange = onConfigChange)
             }
         }
+    }
+}
 
-        // Loudness Contour & Normalization
-        LabCard(
-            title = "Loudness Contour",
-            subtitle = "Dynamic bass/treble balance at lower volumes",
-            checked = config.loudnessContour,
-            onToggle = { onConfigChange(config.copy(loudnessContour = it)) },
-        )
-        LabCard(
-            title = "Loudness Normalization",
-            subtitle = "Keeps track volume consistent across albums",
-            checked = config.loudnessNorm,
-            onToggle = { onConfigChange(config.copy(loudnessNorm = it)) },
-        )
+@Composable
+private fun CrossfeedCard(
+    config: AudioLabConfig,
+    onConfigChange: (AudioLabConfig) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LabCard(
+        title = "BS2B Crossfeed",
+        subtitle = "Natural speaker-like imaging for headphones",
+        checked = config.crossfeedEnabled,
+        onToggle = { onConfigChange(config.copy(crossfeedEnabled = it)) },
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CROSSFEED_PRESETS.forEach { (label, pct) ->
+                    val active = config.crossfeedPct == pct
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isHovered by interactionSource.collectIsHoveredAsState()
+                    val bg by animateColorAsState(
+                        targetValue = when {
+                            active -> LabTextPrimary
+                            isHovered -> Color(0xFF2B2B35)
+                            else -> LabPillBg
+                        },
+                        animationSpec = tween(140),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(bg)
+                            .hoverable(interactionSource)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = {
+                                    onConfigChange(config.copy(crossfeedEnabled = true, crossfeedPct = pct))
+                                },
+                            )
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) LabSheetBg else LabTextPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            CapsuleSliderRow(
+                label = "Blend",
+                valueText = "${config.crossfeedPct}%",
+                value = config.crossfeedPct.toFloat(),
+                valueRange = 0f..100f,
+                enabled = config.crossfeedEnabled,
+                onValueChange = { onConfigChange(config.copy(crossfeedPct = it.toInt())) },
+            )
+        }
+    }
+}
 
-        // Pitch Shift
-        Box(
+@Composable
+private fun PitchShiftCard(
+    config: AudioLabConfig,
+    onConfigChange: (AudioLabConfig) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LabCardRadius))
+            .background(LabCardBg)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Pitch Shift", color = LabTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Real-time semitone transpose", color = LabMutedText, fontSize = 12.sp)
+            }
+            Text(
+                text = formatSignedSemitones(config.pitchSemitones),
+                color = if (abs(config.pitchSemitones) > 0.05f) LabStatusGreen else LabTextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        CapsuleSlider(
+            value = config.pitchSemitones,
+            valueRange = -12f..12f,
+            onValueChange = { onConfigChange(config.copy(pitchSemitones = it)) },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("-12 st", color = LabMutedText, fontSize = 10.sp)
+            Text("0", color = LabMutedText, fontSize = 10.sp)
+            Text("+12 st", color = LabMutedText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun VocalSeparatorCard(
+    config: AudioLabConfig,
+    onConfigChange: (AudioLabConfig) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LabCardRadius))
+            .background(LabCardBg)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Vocal Separator", color = LabTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Isolate vocals or create karaoke backing tracks", color = LabMutedText, fontSize = 12.sp)
+        }
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(LabCardRadius))
-                .background(LabCardBg)
-                .padding(18.dp),
+                .clip(RoundedCornerShape(50))
+                .background(LabWellBg)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            VOCAL_MODES.forEach { (mode, label) ->
+                val active = config.vocalMode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) LabTextPrimary else Color.Transparent)
+                        .clickable {
+                            val updated = when (mode) {
+                                1 -> config.copy(vocalMode = 1, vocalLevelPct = 15, instrumentalLevelPct = 100)
+                                2 -> config.copy(vocalMode = 2, vocalLevelPct = 115, instrumentalLevelPct = 20)
+                                else -> config.copy(vocalMode = mode)
+                            }
+                            onConfigChange(updated)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column {
-                        Text("Pitch Shift", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Real-time semitone transpose", color = LabMutedText, fontSize = 12.sp)
-                    }
                     Text(
-                        text = formatSignedSemitones(config.pitchSemitones),
-                        color = Color.White,
-                        fontSize = 14.sp,
+                        text = label,
+                        color = if (active) LabSheetBg else LabSecondaryText,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                CapsuleSlider(
-                    value = config.pitchSemitones,
-                    valueRange = -12f..12f,
-                    onValueChange = { onConfigChange(config.copy(pitchSemitones = it)) },
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("-12 st", color = LabMutedText, fontSize = 10.sp)
-                    Text("0", color = LabMutedText, fontSize = 10.sp)
-                    Text("+12 st", color = LabMutedText, fontSize = 10.sp)
-                }
             }
         }
-
-        // Vocal Separator / Karaoke
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(LabCardRadius))
-                .background(LabCardBg)
-                .padding(18.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column {
-                    Text("Vocal Separator", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Isolate vocals or create karaoke backing tracks", color = LabMutedText, fontSize = 12.sp)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(LabWellBg)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    VOCAL_MODES.forEach { (mode, label) ->
-                        val active = config.vocalMode == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) Color.White else Color.Transparent)
-                                .clickable {
-                                    val updated = when (mode) {
-                                        1 -> config.copy(vocalMode = 1, vocalLevelPct = 15, instrumentalLevelPct = 100)
-                                        2 -> config.copy(vocalMode = 2, vocalLevelPct = 115, instrumentalLevelPct = 20)
-                                        else -> config.copy(vocalMode = mode)
-                                    }
-                                    onConfigChange(updated)
-                                }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) Color.Black else LabSecondaryText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-                if (config.vocalMode != 0) {
-                    Spacer(Modifier.height(2.dp))
-                    CapsuleSliderRow(
-                        label = "Vocals",
-                        valueText = "${config.vocalLevelPct}%",
-                        value = config.vocalLevelPct.toFloat(),
-                        valueRange = 0f..150f,
-                        onValueChange = { onConfigChange(config.copy(vocalMode = 3, vocalLevelPct = it.toInt())) },
-                    )
-                    CapsuleSliderRow(
-                        label = "Instrumental",
-                        valueText = "${config.instrumentalLevelPct}%",
-                        value = config.instrumentalLevelPct.toFloat(),
-                        valueRange = 0f..150f,
-                        onValueChange = { onConfigChange(config.copy(vocalMode = 3, instrumentalLevelPct = it.toInt())) },
-                    )
-                }
-            }
+        if (config.vocalMode != 0) {
+            Spacer(Modifier.height(2.dp))
+            CapsuleSliderRow(
+                label = "Vocals",
+                valueText = "${config.vocalLevelPct}%",
+                value = config.vocalLevelPct.toFloat(),
+                valueRange = 0f..150f,
+                onValueChange = { onConfigChange(config.copy(vocalMode = 3, vocalLevelPct = it.toInt())) },
+            )
+            CapsuleSliderRow(
+                label = "Instrumental",
+                valueText = "${config.instrumentalLevelPct}%",
+                value = config.instrumentalLevelPct.toFloat(),
+                valueRange = 0f..150f,
+                onValueChange = { onConfigChange(config.copy(vocalMode = 3, instrumentalLevelPct = it.toInt())) },
+            )
         }
     }
 }
@@ -444,31 +536,33 @@ private fun LabCard(
     subtitle: String,
     checked: Boolean,
     onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
     content: (@Composable () -> Unit)? = null,
 ) {
-    Box(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(LabCardRadius))
             .background(LabCardBg)
-            .padding(18.dp),
+            .padding(20.dp),
     ) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                Modifier.weight(1f).padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(subtitle, color = LabMutedText, fontSize = 12.sp)
-                }
-                WhitePillToggle(checked = checked, onCheckedChange = onToggle)
+                Text(title, color = LabTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = LabMutedText, fontSize = 12.sp)
             }
-            if (content != null) {
-                Spacer(Modifier.height(14.dp))
-                content()
-            }
+            WhitePillToggle(checked = checked, onCheckedChange = onToggle)
+        }
+        if (content != null) {
+            Spacer(Modifier.height(14.dp))
+            content()
         }
     }
 }

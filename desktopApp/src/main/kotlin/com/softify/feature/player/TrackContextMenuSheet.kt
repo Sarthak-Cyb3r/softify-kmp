@@ -1,9 +1,12 @@
 package com.softify.feature.player
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +38,12 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -51,13 +56,16 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.softify.core.model.Track
 
-private val SheetSurface = Color(0xFF121212)
-private val SheetPill = Color(0xFF1E1E1E)
-private val SheetBorder = Color(0xFF282828)
-private val SheetHandle = Color(0xFF444444)
-private val SheetTextPrimary = Color(0xFFFFFFFF)
-private val SheetTextSecondary = Color(0xFF8E8E93)
-private val SheetHeartActive = Color(0xFFED5564)
+private val SheetSurface = Color(0xFF141418)
+private val SheetPill = Color(0xFF1D1D24)
+private val SheetPillHover = Color(0xFF262630)
+private val SheetDismissBg = Color(0xFF23232C)
+private val SheetDismissHover = Color(0xFF2D2D38)
+private val SheetHandle = Color(0x38FFFFFF)
+private val SheetTextPrimary = Color(0xFFF5F5F7)
+private val SheetTextSecondary = Color(0xFFA1A1AA)
+private val SheetChevron = Color(0xFF71717A)
+private val SheetHeartActive = Color(0xFFFF5C77)
 private val SheetAudioLabGreen = Color(0xFF4ADE80)
 
 @Composable
@@ -83,7 +91,7 @@ fun TrackContextMenuSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x99000000))
+                .background(Color(0xA6000000))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -96,16 +104,21 @@ fun TrackContextMenuSheet(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = sheetShape,
+                        ambientColor = Color(0xB8000000),
+                        spotColor = Color(0xB8000000),
+                    )
                     .clip(sheetShape)
                     .background(SheetSurface)
-                    .border(1.dp, SheetBorder, sheetShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     )
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Drag handle
@@ -129,8 +142,7 @@ fun TrackContextMenuSheet(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(SheetPill)
-                            .border(1.dp, SheetBorder, RoundedCornerShape(12.dp)),
+                            .background(SheetPill),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (!track.coverUrl.isNullOrBlank()) {
@@ -171,18 +183,25 @@ fun TrackContextMenuSheet(
                         )
                     }
 
+                    val heartInteraction = remember { MutableInteractionSource() }
+                    val heartHovered by heartInteraction.collectIsHoveredAsState()
+                    val heartBg by animateColorAsState(
+                        targetValue = if (heartHovered) SheetPillHover else SheetPill,
+                        animationSpec = tween(140),
+                    )
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(SheetPill)
+                            .hoverable(heartInteraction)
+                            .background(heartBg)
                             .clickable { onToggleLike(track) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = if (isLiked) "Unlike track" else "Like track",
-                            tint = if (isLiked) SheetHeartActive else Color(0xFFD1D1D6),
+                            tint = if (isLiked) SheetHeartActive else SheetTextPrimary,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -217,7 +236,7 @@ fun TrackContextMenuSheet(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Vertical stack of individual #1E1E1E 14.dp bento pill rows
+                // Vertical stack of borderless #1D1D24 bento pill rows
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -270,24 +289,31 @@ fun TrackContextMenuSheet(
                 Spacer(Modifier.height(14.dp))
 
                 // Dismiss pill
+                val dismissInteraction = remember { MutableInteractionSource() }
+                val dismissHovered by dismissInteraction.collectIsHoveredAsState()
+                val dismissBg by animateColorAsState(
+                    targetValue = if (dismissHovered) SheetDismissHover else SheetDismissBg,
+                    animationSpec = tween(140),
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF242424))
+                        .hoverable(dismissInteraction)
+                        .background(dismissBg)
                         .clickable { onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Close",
-                        color = Color(0xFFE5E5E5),
+                        color = SheetTextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
             }
         }
     }
@@ -300,12 +326,19 @@ private fun SheetGridActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val bg by animateColorAsState(
+        targetValue = if (hovered) SheetPillHover else SheetPill,
+        animationSpec = tween(140),
+    )
+
     Column(
         modifier = modifier
             .height(74.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(SheetPill)
-            .border(1.dp, SheetBorder, RoundedCornerShape(14.dp))
+            .hoverable(interactionSource)
+            .background(bg)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -336,12 +369,20 @@ private fun SheetPillActionRow(
     trailingText: String? = null,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val bg by animateColorAsState(
+        targetValue = if (hovered) SheetPillHover else SheetPill,
+        animationSpec = tween(140),
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(SheetPill)
+            .hoverable(interactionSource)
+            .background(bg)
             .clickable { onClick() }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -375,7 +416,7 @@ private fun SheetPillActionRow(
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = Color(0xFF5A5A60),
+            tint = SheetChevron,
             modifier = Modifier.size(18.dp),
         )
     }

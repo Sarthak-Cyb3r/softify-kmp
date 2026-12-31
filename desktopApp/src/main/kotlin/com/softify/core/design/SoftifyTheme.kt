@@ -16,6 +16,7 @@ fun SoftifyTheme(
     val tokens = if (auroraGlass) AppTokens.AuroraGlass else AppTokens.ClassicAmoled
     val scheme = darkColorScheme(
         primary = tokens.accent,
+        onPrimary = tokens.background,
         secondary = tokens.accentViolet,
         tertiary = tokens.accentCyan,
         background = tokens.background,
@@ -25,7 +26,8 @@ fun SoftifyTheme(
         onSurface = tokens.textPrimary,
         onSurfaceVariant = tokens.textSecondary,
         error = tokens.error,
-        outline = tokens.divider,
+        outline = tokens.glassBorder,
+        outlineVariant = tokens.divider,
     )
     CompositionLocalProvider(LocalAppTokens provides tokens) {
         MaterialTheme(

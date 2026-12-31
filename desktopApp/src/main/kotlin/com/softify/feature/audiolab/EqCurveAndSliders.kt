@@ -1,5 +1,7 @@
 package com.softify.feature.audiolab
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +10,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -57,7 +63,6 @@ private val EQ_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k"
 private val EQ_NODE_LABELS = listOf("31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz")
 private val EQ_AXIS_LABELS = listOf("20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k")
 
-// 10 EQ node colors matching eq_graph.jpg
 private val EQ_NODE_COLORS = listOf(
     Color(0xFFF472B6),
     Color(0xFFFB923C),
@@ -71,7 +76,8 @@ private val EQ_NODE_COLORS = listOf(
     Color(0xFFFB7185),
 )
 
-private val EqGridLineColor = Color(0xFF222224)
+private val EqGridLineColor = Color(0xFF202028)
+private val EqZeroLineColor = Color(0xFF2D2D38)
 
 private data class OfflineEqProfile(
     val name: String,
@@ -121,7 +127,7 @@ fun EqCurveAndSliders(
     val activeNodeColor = EQ_NODE_COLORS[selectedBand.coerceIn(0, 9)]
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Preset pills matching eq_graph.jpg
+        // Preset pills
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,222 +153,251 @@ fun EqCurveAndSliders(
 
         SectionEyebrow("GRAPH EDITOR")
 
-        // Main Frequency Response graph card matching eq_graph.jpg
-        Box(
+        // Main Frequency Response graph card
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(LabCardRadius))
                 .background(LabCardBg)
-                .padding(18.dp),
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "FREQUENCY RESPONSE",
+                    color = LabSecondaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(LabWellBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "FREQUENCY RESPONSE",
-                        color = LabSecondaryText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp,
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(activeNodeColor),
                     )
                     Text(
-                        text = "${EQ_NODE_LABELS[selectedBand]} ${formatDbPlain(safeBands[selectedBand])}",
+                        text = "${EQ_NODE_LABELS[selectedBand]}  ${formatDbPlain(safeBands[selectedBand])}",
                         color = activeNodeColor,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
 
-                // Inner #0F0F11 chart box
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(216.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(LabWellBg)
-                        .padding(start = 8.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                        Row(
+            // Inner #0E0E12 chart chamber
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(228.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LabWellBg)
+                    .padding(start = 10.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .width(26.dp)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .width(24.dp)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                horizontalAlignment = Alignment.End,
-                            ) {
-                                listOf("+12", "+6", "0", "-6", "-12").forEach { tick ->
-                                    Text(
-                                        text = tick,
-                                        color = Color(0xFF6E6E73),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Canvas(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .pointerInput(eqActive) {
-                                        if (!eqActive) return@pointerInput
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            val padX = 10.dp.toPx()
-                                            val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
-                                            val topY = size.height * 0.04f
-                                            val botY = size.height * 0.96f
-                                            val midY = (topY + botY) / 2f
-                                            val halfSpan = ((botY - topY) / 2f).coerceAtLeast(1f)
-
-                                            // Snap to nearest band node on down
-                                            val rawIdx = ((down.position.x - padX) / usableW * 9f).roundToInt().coerceIn(0, 9)
-                                            selectedBand = rawIdx
-                                            val bandIdx = rawIdx
-
-                                            fun updateFromY(py: Float) {
-                                                val db = ((midY - py) / halfSpan * 12f).coerceIn(-12f, 12f)
-                                                activePreset = "Custom"
-                                                val updated = currentSafeBands.toMutableList()
-                                                updated[bandIdx] = (db * 2f).roundToInt() / 2f
-                                                currentOnBandsChange(updated)
-                                            }
-                                            updateFromY(down.position.y)
-                                            drag(down.id) { change ->
-                                                change.consume()
-                                                updateFromY(change.position.y)
-                                            }
-                                        }
-                                    },
-                            ) {
-                                val topY = size.height * 0.04f
-                                val botY = size.height * 0.96f
-                                val midY = (topY + botY) / 2f
-                                val halfSpan = (botY - topY) / 2f
-                                val padX = 10.dp.toPx()
-                                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
-                                val stepX = usableW / 9f
-                                val hairline = 1.dp.toPx()
-
-                                // Horizontal hairlines (+12, +6, 0, -6, -12)
-                                for (step in 0..4) {
-                                    val y = topY + (botY - topY) * (step / 4f)
-                                    drawLine(
-                                        color = if (step == 2) Color(0xFF2E2E32) else EqGridLineColor,
-                                        start = Offset(0f, y),
-                                        end = Offset(size.width, y),
-                                        strokeWidth = hairline,
-                                    )
-                                }
-
-                                // Vertical hairlines
-                                for (i in 0..9) {
-                                    val x = padX + i * stepX
-                                    drawLine(
-                                        color = EqGridLineColor,
-                                        start = Offset(x, topY),
-                                        end = Offset(x, botY),
-                                        strokeWidth = hairline,
-                                    )
-                                }
-
-                                val pts = safeBands.mapIndexed { i, db ->
-                                    Offset(
-                                        x = padX + i * stepX,
-                                        y = midY - (db / 12f) * halfSpan,
-                                    )
-                                }
-
-                                // Smooth white connecting spline
-                                val curve = Path().apply {
-                                    moveTo(pts.first().x, pts.first().y)
-                                    for (i in 0 until pts.lastIndex) {
-                                        val p0 = pts[i]
-                                        val p1 = pts[i + 1]
-                                        val cx = (p0.x + p1.x) / 2f
-                                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-                                    }
-                                }
-                                drawPath(
-                                    path = curve,
-                                    color = if (eqActive) Color.White else Color.White.copy(alpha = 0.32f),
-                                    style = Stroke(
-                                        width = 2.4.dp.toPx(),
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round,
-                                    ),
-                                )
-
-                                // Solid colored nodes with crisp black ring; active node has large translucent halo
-                                pts.forEachIndexed { i, p ->
-                                    val nodeColor = EQ_NODE_COLORS[i]
-                                    val isSelected = i == currentSelectedBand
-                                    val alpha = if (eqActive) 1f else 0.36f
-                                    if (isSelected) {
-                                        drawCircle(
-                                            color = nodeColor.copy(alpha = 0.24f * alpha),
-                                            radius = 18.dp.toPx(),
-                                            center = p,
-                                        )
-                                        drawCircle(
-                                            color = Color.White.copy(alpha = alpha),
-                                            radius = 9.dp.toPx(),
-                                            center = p,
-                                            style = Stroke(width = 1.6.dp.toPx()),
-                                        )
-                                    }
-                                    drawCircle(
-                                        color = LabWellBg,
-                                        radius = if (isSelected) 7.5.dp.toPx() else 6.5.dp.toPx(),
-                                        center = p,
-                                    )
-                                    drawCircle(
-                                        color = nodeColor.copy(alpha = alpha),
-                                        radius = if (isSelected) 6.dp.toPx() else 4.8.dp.toPx(),
-                                        center = p,
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(6.dp))
-                        // Bottom frequency axis (20..20k)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 32.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            EQ_AXIS_LABELS.forEach { freq ->
+                            listOf("+12", "+6", "0", "-6", "-12").forEach { tick ->
                                 Text(
-                                    text = freq,
-                                    color = Color(0xFF6E6E73),
+                                    text = tick,
+                                    color = LabMutedText,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Canvas(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .pointerInput(eqActive) {
+                                    if (!eqActive) return@pointerInput
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val padX = 12.dp.toPx()
+                                        val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                                        val topY = size.height * 0.04f
+                                        val botY = size.height * 0.96f
+                                        val midY = (topY + botY) / 2f
+                                        val halfSpan = ((botY - topY) / 2f).coerceAtLeast(1f)
+
+                                        val rawIdx = ((down.position.x - padX) / usableW * 9f).roundToInt().coerceIn(0, 9)
+                                        selectedBand = rawIdx
+                                        val bandIdx = rawIdx
+
+                                        fun updateFromY(py: Float) {
+                                            val db = ((midY - py) / halfSpan * 12f).coerceIn(-12f, 12f)
+                                            activePreset = "Custom"
+                                            val updated = currentSafeBands.toMutableList()
+                                            updated[bandIdx] = (db * 2f).roundToInt() / 2f
+                                            currentOnBandsChange(updated)
+                                        }
+                                        updateFromY(down.position.y)
+                                        drag(down.id) { change ->
+                                            change.consume()
+                                            updateFromY(change.position.y)
+                                        }
+                                    }
+                                },
+                        ) {
+                            val topY = size.height * 0.04f
+                            val botY = size.height * 0.96f
+                            val midY = (topY + botY) / 2f
+                            val halfSpan = (botY - topY) / 2f
+                            val padX = 12.dp.toPx()
+                            val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                            val stepX = usableW / 9f
+                            val hairline = 1.dp.toPx()
+
+                            for (step in 0..4) {
+                                val y = topY + (botY - topY) * (step / 4f)
+                                drawLine(
+                                    color = if (step == 2) EqZeroLineColor else EqGridLineColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = hairline,
+                                )
+                            }
+
+                            for (i in 0..9) {
+                                val x = padX + i * stepX
+                                val isSel = i == currentSelectedBand
+                                drawLine(
+                                    color = if (isSel && eqActive) EQ_NODE_COLORS[i].copy(alpha = 0.28f) else EqGridLineColor,
+                                    start = Offset(x, topY),
+                                    end = Offset(x, botY),
+                                    strokeWidth = if (isSel && eqActive) 1.4.dp.toPx() else hairline,
+                                )
+                            }
+
+                            val pts = safeBands.mapIndexed { i, db ->
+                                Offset(
+                                    x = padX + i * stepX,
+                                    y = midY - (db / 12f) * halfSpan,
+                                )
+                            }
+
+                            val curve = Path().apply {
+                                moveTo(pts.first().x, pts.first().y)
+                                for (i in 0 until pts.lastIndex) {
+                                    val p0 = pts[i]
+                                    val p1 = pts[i + 1]
+                                    val cx = (p0.x + p1.x) / 2f
+                                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                                }
+                            }
+
+                            // Soft studio fill below spline for refined depth
+                            val fillPath = Path().apply {
+                                addPath(curve)
+                                lineTo(pts.last().x, botY)
+                                lineTo(pts.first().x, botY)
+                                close()
+                            }
+                            drawPath(
+                                path = fillPath,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        LabTextPrimary.copy(alpha = if (eqActive) 0.08f else 0.025f),
+                                        Color.Transparent,
+                                    ),
+                                    startY = topY,
+                                    endY = botY,
+                                ),
+                            )
+
+                            drawPath(
+                                path = curve,
+                                color = if (eqActive) LabTextPrimary else LabTextPrimary.copy(alpha = 0.3f),
+                                style = Stroke(
+                                    width = 2.4.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                ),
+                            )
+
+                            pts.forEachIndexed { i, p ->
+                                val nodeColor = EQ_NODE_COLORS[i]
+                                val isSelected = i == currentSelectedBand
+                                val alpha = if (eqActive) 1f else 0.34f
+                                if (isSelected) {
+                                    drawCircle(
+                                        color = nodeColor.copy(alpha = 0.22f * alpha),
+                                        radius = 18.dp.toPx(),
+                                        center = p,
+                                    )
+                                    drawCircle(
+                                        color = LabTextPrimary.copy(alpha = 0.9f * alpha),
+                                        radius = 9.5.dp.toPx(),
+                                        center = p,
+                                        style = Stroke(width = 1.5.dp.toPx()),
+                                    )
+                                }
+                                drawCircle(
+                                    color = LabWellBg,
+                                    radius = if (isSelected) 7.5.dp.toPx() else 6.5.dp.toPx(),
+                                    center = p,
+                                )
+                                drawCircle(
+                                    color = nodeColor.copy(alpha = alpha),
+                                    radius = if (isSelected) 5.8.dp.toPx() else 4.6.dp.toPx(),
+                                    center = p,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 36.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        EQ_AXIS_LABELS.forEach { freq ->
+                            Text(
+                                text = freq,
+                                color = LabMutedText,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
-
-                Text(
-                    text = "Drag a node to shape the sound · select a band below to fine-tune",
-                    color = LabMutedText,
-                    fontSize = 12.sp,
-                )
             }
+
+            Text(
+                text = "Drag any node vertically to shape gain · pick a band below for fine trim",
+                color = LabMutedText,
+                fontSize = 12.sp,
+            )
         }
 
-        // Inverted white active pill node selector strip (• 31Hz) matching eq_graph.jpg
+        // Inverted white active pill node selector strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -372,11 +407,26 @@ fun EqCurveAndSliders(
             EQ_NODE_LABELS.forEachIndexed { idx, freqLabel ->
                 val isSelected = idx == selectedBand
                 val nodeColor = EQ_NODE_COLORS[idx]
+                val interactionSource = remember { MutableInteractionSource() }
+                val isHovered by interactionSource.collectIsHoveredAsState()
+                val bg by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> LabTextPrimary
+                        isHovered -> LabElevatedBg
+                        else -> LabCardBg
+                    },
+                    animationSpec = tween(140),
+                )
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (isSelected) Color.White else LabCardBg)
-                        .clickable { selectedBand = idx }
+                        .background(bg)
+                        .hoverable(interactionSource)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { selectedBand = idx },
+                        )
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -389,7 +439,7 @@ fun EqCurveAndSliders(
                     )
                     Text(
                         text = freqLabel,
-                        color = if (isSelected) Color.Black else Color.White,
+                        color = if (isSelected) LabSheetBg else LabTextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -397,68 +447,67 @@ fun EqCurveAndSliders(
             }
         }
 
-        // Active node detail card matching eq_graph.jpg ("31Hz node")
-        Box(
+        // Active node detail card
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(LabCardRadius))
                 .background(LabCardBg)
-                .padding(18.dp),
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(activeNodeColor),
-                        )
-                        Text(
-                            text = "${EQ_NODE_LABELS[selectedBand]} node",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(activeNodeColor),
+                    )
                     Text(
-                        text = formatSignedDb(safeBands[selectedBand]),
-                        color = activeNodeColor,
-                        fontSize = 14.sp,
+                        text = "${EQ_NODE_LABELS[selectedBand]} band",
+                        color = LabTextPrimary,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                CapsuleSliderRow(
-                    label = "GAIN",
-                    valueText = formatDbPlain(safeBands[selectedBand]),
-                    value = safeBands[selectedBand],
-                    valueRange = -12f..12f,
-                    enabled = eqActive,
-                    activeColor = Color.White,
-                    onValueChange = { nv ->
-                        activePreset = "Custom"
-                        val updated = safeBands.toMutableList()
-                        updated[selectedBand] = (nv * 2f).roundToInt() / 2f
-                        onBandsChange(updated)
-                    },
+                Text(
+                    text = formatSignedDb(safeBands[selectedBand]),
+                    color = activeNodeColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
                 )
             }
+            CapsuleSliderRow(
+                label = "GAIN",
+                valueText = formatDbPlain(safeBands[selectedBand]),
+                value = safeBands[selectedBand],
+                valueRange = -12f..12f,
+                enabled = eqActive,
+                activeColor = activeNodeColor,
+                onValueChange = { nv ->
+                    activePreset = "Custom"
+                    val updated = safeBands.toMutableList()
+                    updated[selectedBand] = (nv * 2f).roundToInt() / 2f
+                    onBandsChange(updated)
+                },
+            )
         }
 
-        // Sleek 10-band vertical thumbless capsule mixer (replaces clunky Material Sliders)
+        // 10-band vertical thumbless capsule mixer
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(LabCardRadius))
                 .background(LabCardBg)
-                .padding(horizontal = 14.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 18.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -484,7 +533,7 @@ fun EqCurveAndSliders(
                         VerticalCapsuleBar(
                             value = v,
                             enabled = eqActive,
-                            accentColor = if (isSelected) bandColor else Color.White,
+                            accentColor = if (isSelected) bandColor else LabTextPrimary,
                             onValueChange = { nv ->
                                 activePreset = "Custom"
                                 selectedBand = idx
@@ -492,19 +541,19 @@ fun EqCurveAndSliders(
                                 updated[idx] = (nv * 2f).roundToInt() / 2f
                                 onBandsChange(updated)
                             },
-                            modifier = Modifier.height(112.dp),
+                            modifier = Modifier.height(116.dp),
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(7.dp))
                         Box(
                             modifier = Modifier
                                 .size(5.dp)
                                 .clip(CircleShape)
-                                .background(bandColor.copy(alpha = if (eqActive) 1f else 0.35f)),
+                                .background(bandColor.copy(alpha = if (eqActive) 1f else 0.3f)),
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = label,
-                            color = if (isSelected) Color.White else LabMutedText,
+                            color = if (isSelected) LabTextPrimary else LabMutedText,
                             fontSize = 10.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         )
@@ -514,11 +563,22 @@ fun EqCurveAndSliders(
         }
 
         // Hold to A/B Audition Original Sound
+        val abInteraction = remember { MutableInteractionSource() }
+        val abHovered by abInteraction.collectIsHoveredAsState()
+        val abBg by animateColorAsState(
+            targetValue = when {
+                holdingAb -> LabTextPrimary
+                abHovered -> LabElevatedBg
+                else -> LabCardBg
+            },
+            animationSpec = tween(120),
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50))
-                .background(if (holdingAb) Color.White else LabCardBg)
+                .background(abBg)
+                .hoverable(abInteraction)
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
@@ -533,12 +593,12 @@ fun EqCurveAndSliders(
                         },
                     )
                 }
-                .padding(vertical = 12.dp),
+                .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = if (holdingAb) "Auditioning Original (Dry)" else "Hold to A/B Audition Original Sound",
-                color = if (holdingAb) Color.Black else Color.White,
+                color = if (holdingAb) LabSheetBg else LabTextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -551,25 +611,28 @@ fun EqCurveAndSliders(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(LabCardRadius))
                     .background(LabCardBg)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SectionEyebrow("AUTOEQ HEADPHONE DATABASE")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
                         value = autoEqQuery,
                         onValueChange = { autoEqQuery = it },
-                        placeholder = { Text("Sony WH-1000XM4, HD 600...", color = LabMutedText, fontSize = 12.sp) },
+                        placeholder = {
+                            Text("Sony WH-1000XM4, HD 600...", color = LabMutedText, fontSize = 12.sp)
+                        },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFF48484C),
-                            unfocusedBorderColor = Color(0xFF2E2E32),
+                            focusedTextColor = LabTextPrimary,
+                            unfocusedTextColor = LabTextPrimary,
+                            cursorColor = LabTextPrimary,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
                             focusedContainerColor = LabWellBg,
                             unfocusedContainerColor = LabWellBg,
                         ),
@@ -595,16 +658,17 @@ fun EqCurveAndSliders(
                     )
                 }
                 autoEqStatus?.let {
-                    Text(it, color = LabMutedText, fontSize = 11.sp)
+                    Text(it, color = LabSecondaryText, fontSize = 11.sp)
                 }
                 if (autoEqResults.isNotEmpty()) {
-                    autoEqResults.forEach { entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(LabWellBg)
-                                .clickable {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        autoEqResults.forEach { entry ->
+                            AutoEqRow(
+                                title = entry.name,
+                                subtitle = null,
+                                actionLabel = "Apply",
+                                active = activePreset == entry.name,
+                                onClick = {
                                     scope.launch {
                                         autoEqStatus = "Applying ${entry.name}..."
                                         val profile = runCatching { autoEqService.fetchProfile(entry) }.getOrNull()
@@ -616,12 +680,8 @@ fun EqCurveAndSliders(
                                             autoEqStatus = "Failed to load ${entry.name}"
                                         }
                                     }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(entry.name, color = Color.White, fontSize = 12.sp)
-                            Text("Apply", color = LabSecondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                },
+                            )
                         }
                     }
                 } else {
@@ -629,36 +689,69 @@ fun EqCurveAndSliders(
                     val filteredOffline = OFFLINE_HEADPHONE_PROFILES.filter {
                         q.isEmpty() || it.name.lowercase().contains(q) || it.source.lowercase().contains(q)
                     }.ifEmpty { OFFLINE_HEADPHONE_PROFILES }
-                    filteredOffline.forEach { profile ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(LabWellBg)
-                                .clickable {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        filteredOffline.forEach { profile ->
+                            val isActive = activePreset == profile.name
+                            AutoEqRow(
+                                title = profile.name,
+                                subtitle = profile.source,
+                                actionLabel = if (isActive) "Active" else "Offline",
+                                active = isActive,
+                                onClick = {
                                     activePreset = profile.name
                                     onBandsChange(profile.bandsDb)
                                     autoEqStatus = "Applied offline profile: ${profile.name}"
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(profile.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                Text(profile.source, color = LabMutedText, fontSize = 10.sp)
-                            }
-                            Text(
-                                text = if (activePreset == profile.name) "Active" else "Offline",
-                                color = if (activePreset == profile.name) LabStatusGreen else LabSecondaryText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                },
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AutoEqRow(
+    title: String,
+    subtitle: String?,
+    actionLabel: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val bg by animateColorAsState(
+        targetValue = if (isHovered) Color(0xFF191920) else LabWellBg,
+        animationSpec = tween(130),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .hoverable(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = LabTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) {
+                Text(subtitle, color = LabMutedText, fontSize = 11.sp)
+            }
+        }
+        Text(
+            text = actionLabel,
+            color = if (active) LabStatusGreen else LabSecondaryText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
@@ -675,7 +768,7 @@ private fun VerticalCapsuleBar(
 
     Box(
         modifier = modifier
-            .width(24.dp)
+            .width(26.dp)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
@@ -702,12 +795,11 @@ private fun VerticalCapsuleBar(
             val r = CornerRadius(size.width / 2f, size.width / 2f)
             val midY = size.height / 2f
             drawRoundRect(
-                color = if (enabled) LabTrackOff else LabTrackOff.copy(alpha = 0.5f),
+                color = if (enabled) LabTrackOff else LabTrackOff.copy(alpha = 0.48f),
                 cornerRadius = r,
             )
-            // Center zero marker
             drawLine(
-                color = Color(0xFF5A5A60),
+                color = Color(0xFF4C4C58),
                 start = Offset(0f, midY),
                 end = Offset(size.width, midY),
                 strokeWidth = 1.dp.toPx(),
@@ -716,7 +808,7 @@ private fun VerticalCapsuleBar(
             if (barH > 1f) {
                 val topY = if (norm >= 0f) midY - barH else midY
                 drawRoundRect(
-                    color = if (enabled) accentColor else accentColor.copy(alpha = 0.35f),
+                    color = if (enabled) accentColor else accentColor.copy(alpha = 0.34f),
                     topLeft = Offset(0f, topY),
                     size = Size(size.width, barH),
                     cornerRadius = r,

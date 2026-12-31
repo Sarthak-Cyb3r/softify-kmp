@@ -1,10 +1,12 @@
 package com.softify.feature.shell
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,7 +25,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -30,11 +33,18 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +61,12 @@ import coil3.compose.AsyncImage
 import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.RepeatMode
 import com.softify.playback.PlaybackUiState
+
+private val PlayerBarBg = Color(0xFF0C0C0F)
+private val PlayerTopHairline = Color(0x0AFFFFFF)
+private val PlayerDevicePillBg = Color(0xFF17171D)
+private val PlayerTrackBg = Color(0xFF2A2A33)
+private val LikedHeartColor = Color(0xFFFF5C77)
 
 @Composable
 fun DesktopPlayerBar(
@@ -67,6 +84,7 @@ fun DesktopPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val tokens = SoftifyTokens.current
+    val barColor = if (tokens.isGlass) tokens.glass else PlayerBarBg
     val track = state.currentTrack
     val dur = state.durationMs.coerceAtLeast(1L)
     val frac = (state.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
@@ -75,93 +93,88 @@ fun DesktopPlayerBar(
     val codecLabel = state.activeStream?.codec?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
     val codecBadge = when {
         codecLabel != null && codecLabel.contains("FLAC") -> "FLAC"
-        codecLabel != null && codecLabel.contains("OPUS") -> "OPUS · 48K"
-        codecLabel != null && bitrateKbps > 0 -> "$codecLabel · ${bitrateKbps}K"
+        codecLabel != null && codecLabel.contains("OPUS") -> "OPUS"
+        codecLabel != null && bitrateKbps > 0 -> "${bitrateKbps}K $codecLabel"
         codecLabel != null -> codecLabel
         bitrateKbps > 0 -> "${bitrateKbps}K"
         else -> null
+    }
+    var lastNonZeroVolume by remember { mutableFloatStateOf(0.8f) }
+    if (state.volume > 0.02f) {
+        lastNonZeroVolume = state.volume
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0A0A0A)),
+            .background(barColor),
     ) {
-        // Ultra-sleek 3dp thumbless white progress bar across top edge
+        // Ultra-faint top hairline only
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
-                .background(Color(0xFF262628))
-                .pointerInput(dur) {
-                    detectTapGestures { offset ->
-                        val ratio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onSeek((ratio * dur).toLong())
-                    }
-                }
-                .pointerInput(dur) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        val ratio = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onSeek((ratio * dur).toLong())
-                    }
-                },
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(frac)
-                    .height(3.dp)
-                    .background(Color.White),
-            )
-        }
+                .height(1.dp)
+                .background(PlayerTopHairline),
+        )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(78.dp)
-                .padding(horizontal = 20.dp),
+                .height(80.dp)
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Left: Artwork + metadata + outlined codec pill + borderless heart
+            // Left zone (1f): Cover art + metadata + codec pill + heart
             Row(
                 modifier = Modifier
-                    .weight(1.15f)
+                    .weight(1f)
                     .clickable(enabled = track != null) { onOpenFullPlayer() },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(50.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1C1C1E)),
+                        .background(tokens.card),
+                    contentAlignment = Alignment.Center,
                 ) {
                     if (!track?.coverUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = track?.coverUrl,
                             contentDescription = track?.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(50.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = tokens.textMuted,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
+
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track?.title ?: "Nothing playing",
-                        color = Color.White,
+                        color = tokens.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Text(
-                            text = track?.artist ?: "Pick a track to start listening",
-                            color = Color(0xFF8E8E93),
+                            text = track?.artist ?: "Pick a track to start",
+                            color = tokens.textSecondary,
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -171,139 +184,168 @@ fun DesktopPlayerBar(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(50))
+                                    .background(tokens.surfaceElevated)
                                     .padding(horizontal = 6.dp, vertical = 1.5.dp),
                             ) {
                                 Text(
                                     text = codecBadge,
-                                    color = Color.White,
+                                    color = tokens.textSecondary,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.5.sp,
+                                    letterSpacing = 0.4.sp,
                                     maxLines = 1,
                                 )
                             }
                         }
                     }
                 }
+
                 if (track != null) {
                     Spacer(Modifier.width(6.dp))
                     IconButton(
                         onClick = onToggleLike,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
                             imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = "Like",
-                            tint = if (liked) Color(0xFFFF5C77) else Color(0xFF8E8E93),
-                            modifier = Modifier.size(19.dp),
+                            tint = if (liked) LikedHeartColor else tokens.textSecondary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
 
-            // Center: Clean white transport icons + tabular timers
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Center zone (1.35f): Transport controls + thumbless rounded scrubber
+            Column(
+                modifier = Modifier.weight(1.35f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    text = formatBarTime(state.positionMs),
-                    color = Color(0xFF8E8E93),
-                    fontSize = 11.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    modifier = Modifier.padding(end = 6.dp),
-                )
-                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(34.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (state.shuffleEnabled) Color.White else Color(0xFF8E8E93),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (state.shuffleEnabled) {
-                            Spacer(Modifier.height(2.dp))
-                            Box(Modifier.size(3.dp).clip(CircleShape).background(Color.White))
-                        }
-                    }
-                }
-                IconButton(onClick = onPrev, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .clickable { onTogglePlay() },
-                    contentAlignment = Alignment.Center,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = Color.White,
-                        modifier = Modifier.size(38.dp),
-                    )
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(34.dp)) {
-                    val repeatActive = state.repeatMode != RepeatMode.OFF
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(30.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = "Shuffle",
+                                tint = if (state.shuffleEnabled) tokens.textPrimary else tokens.textMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            if (state.shuffleEnabled) {
+                                Spacer(Modifier.height(2.dp))
+                                Box(Modifier.size(3.dp).clip(CircleShape).background(tokens.textPrimary))
+                            }
+                        }
+                    }
+
+                    IconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) {
                         Icon(
-                            imageVector = if (state.repeatMode == RepeatMode.ONE) {
-                                Icons.Rounded.RepeatOne
-                            } else {
-                                Icons.Rounded.Repeat
-                            },
-                            contentDescription = "Repeat",
-                            tint = if (repeatActive) Color.White else Color(0xFF8E8E93),
-                            modifier = Modifier.size(18.dp),
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous",
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(22.dp),
                         )
-                        if (repeatActive) {
-                            Spacer(Modifier.height(2.dp))
-                            Box(Modifier.size(3.dp).clip(CircleShape).background(Color.White))
+                    }
+
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playHovered by playInteraction.collectIsHoveredAsState()
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (playHovered) Color.White else tokens.textPrimary)
+                            .hoverable(playInteraction)
+                            .clickable { onTogglePlay() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play/Pause",
+                            tint = tokens.background,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+
+                    IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+
+                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(30.dp)) {
+                        val repeatActive = state.repeatMode != RepeatMode.OFF
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = if (state.repeatMode == RepeatMode.ONE) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
+                                },
+                                contentDescription = "Repeat",
+                                tint = if (repeatActive) tokens.textPrimary else tokens.textMuted,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            if (repeatActive) {
+                                Spacer(Modifier.height(2.dp))
+                                Box(Modifier.size(3.dp).clip(CircleShape).background(tokens.textPrimary))
+                            }
                         }
                     }
                 }
-                Text(
-                    text = formatBarTime(dur),
-                    color = Color(0xFF8E8E93),
-                    fontSize = 11.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    modifier = Modifier.padding(start = 6.dp),
-                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = formatBarTime(state.positionMs),
+                        color = tokens.textSecondary,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.End,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.widthIn(min = 34.dp),
+                    )
+                    ThumblessProgressScrubber(
+                        fraction = frac,
+                        durationMs = dur,
+                        fillColor = tokens.textPrimary,
+                        onSeek = onSeek,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = formatBarTime(dur),
+                        color = tokens.textSecondary,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Start,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.widthIn(min = 34.dp),
+                    )
+                }
             }
 
-            // Right: Lyrics, Lab, borderless output device pill, thumbless 5dp white volume capsule
+            // Right zone (0.95f): Output device pill + Audio Lab + volume capsule
             Row(
-                modifier = Modifier.weight(1.15f),
+                modifier = Modifier.weight(0.95f),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onOpenFullPlayer, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Lyrics, "Lyrics & Player", tint = Color(0xFF8E8E93), modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onOpenAudioLab, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.GraphicEq, "Audio Lab", tint = Color(0xFF8E8E93), modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(6.dp))
                 Row(
                     modifier = Modifier
+                        .weight(1f, fill = false)
+                        .widthIn(max = 156.dp)
+                        .height(28.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF1A1A1D))
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                        .background(PlayerDevicePillBg)
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -313,22 +355,64 @@ fun DesktopPlayerBar(
                             .background(tokens.statusLive),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Rounded.Headphones, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Headphones,
+                        contentDescription = null,
+                        tint = tokens.textSecondary,
+                        modifier = Modifier.size(13.dp),
+                    )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = state.outputDeviceName,
-                        color = Color.White,
+                        color = tokens.textPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Icon(Icons.Rounded.VolumeUp, null, tint = Color(0xFF8E8E93), modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
+
+                Spacer(Modifier.width(6.dp))
+
+                IconButton(onClick = onOpenAudioLab, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = "Audio Lab",
+                        tint = tokens.textSecondary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+
+                Spacer(Modifier.width(2.dp))
+
+                val volumeIcon = when {
+                    state.volume <= 0.01f -> Icons.Rounded.VolumeOff
+                    state.volume < 0.5f -> Icons.Rounded.VolumeDown
+                    else -> Icons.Rounded.VolumeUp
+                }
+                IconButton(
+                    onClick = {
+                        if (state.volume <= 0.01f) {
+                            onVolume(lastNonZeroVolume)
+                        } else {
+                            onVolume(0f)
+                        }
+                    },
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = volumeIcon,
+                        contentDescription = "Volume",
+                        tint = tokens.textSecondary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+
+                Spacer(Modifier.width(4.dp))
+
                 ThumblessVolumeCapsule(
                     volume = state.volume,
+                    fillColor = tokens.textPrimary,
                     onVolume = onVolume,
                     modifier = Modifier.width(88.dp),
                 )
@@ -338,26 +422,30 @@ fun DesktopPlayerBar(
 }
 
 @Composable
-private fun ThumblessVolumeCapsule(
-    volume: Float,
-    onVolume: (Float) -> Unit,
+private fun ThumblessProgressScrubber(
+    fraction: Float,
+    durationMs: Long,
+    fillColor: Color,
+    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val clamped = volume.coerceIn(0f, 1f)
+    val currentDuration by rememberUpdatedState(durationMs)
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val clamped = fraction.coerceIn(0f, 1f)
     Box(
         modifier = modifier
-            .height(24.dp)
+            .height(16.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val ratio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    onVolume(ratio)
+                    currentOnSeek((ratio * currentDuration).toLong())
                 }
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
                     val ratio = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    onVolume(ratio)
+                    currentOnSeek((ratio * currentDuration).toLong())
                 }
             },
         contentAlignment = Alignment.CenterStart,
@@ -365,16 +453,61 @@ private fun ThumblessVolumeCapsule(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
+                .height(4.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFF262628)),
+                .background(PlayerTrackBg),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(clamped)
-                    .height(5.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White),
+                    .background(fillColor),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThumblessVolumeCapsule(
+    volume: Float,
+    fillColor: Color,
+    onVolume: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnVolume by rememberUpdatedState(onVolume)
+    val clamped = volume.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .height(22.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val ratio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    currentOnVolume(ratio)
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    val ratio = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    currentOnVolume(ratio)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(PlayerTrackBg),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(fillColor),
             )
         }
     }

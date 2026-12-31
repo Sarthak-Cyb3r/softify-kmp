@@ -54,11 +54,13 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.softify.playback.PlaybackUiState
 
-private val FloatingMiniBg = Color(0xFF18181A)
-private val FloatingNavBg = Color(0xFF121214)
-private val NavIndicatorBg = Color(0xFF2A2A2E)
-private val MiniArtistColor = Color(0xFF9A9AA0)
-private val NavInactiveColor = Color(0xFFA0A0A6)
+private val FloatingMiniBg = Color(0xFF16161C)
+private val FloatingNavBg = Color(0xFF111116)
+private val NavIndicatorBg = Color(0xFF272730)
+private val ArtworkPlaceholderBg = Color(0xFF22222A)
+private val PrimaryTextColor = Color(0xFFF5F5F7)
+private val MiniArtistColor = Color(0xFF9A9AA3)
+private val NavInactiveColor = Color(0xFF9A9AA3)
 
 enum class MobileTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
@@ -106,7 +108,7 @@ fun MobileMiniPlayer(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF262628)),
+                    .background(ArtworkPlaceholderBg),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!track.coverUrl.isNullOrBlank()) {
@@ -124,7 +126,7 @@ fun MobileMiniPlayer(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
-                    color = Color.White,
+                    color = PrimaryTextColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -149,7 +151,7 @@ fun MobileMiniPlayer(
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = Color.White,
+                    tint = PrimaryTextColor,
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -161,7 +163,7 @@ fun MobileMiniPlayer(
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
-                    tint = Color.White,
+                    tint = PrimaryTextColor,
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -228,7 +230,7 @@ fun MobileBottomNav(
                 navTabs.forEach { tab ->
                     val active = tab == selected
                     val iconColor by animateColorAsState(
-                        targetValue = if (active) Color.White else NavInactiveColor,
+                        targetValue = if (active) PrimaryTextColor else NavInactiveColor,
                         animationSpec = colorSpring,
                         label = "navContentColor",
                     )

@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,25 +88,25 @@ fun LyricsCanvas(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
-                        .background(Color(0x18FFFFFF)),
+                        .background(Color(0x1AFFFFFF)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
-                        tint = tokens.textSecondary,
-                        modifier = Modifier.size(22.dp),
+                        tint = Color(0xA8FFFFFF),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 Text(
                     text = "No lyrics available",
-                    color = tokens.textSecondary,
+                    color = Color(0xA8FFFFFF),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
@@ -126,8 +125,8 @@ fun LyricsCanvas(
                     .fillMaxSize()
                     .verticalFadeEdge()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 28.dp, vertical = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                    .padding(horizontal = 28.dp, vertical = 56.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 plain.split("\n").forEach { rawLine ->
                     val trimmed = rawLine.trim()
@@ -136,14 +135,16 @@ fun LyricsCanvas(
                     } else {
                         Text(
                             text = trimmed,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 24.sp,
+                            softWrap = true,
+                            color = Color.White.copy(alpha = 0.80f),
+                            fontSize = 22.sp,
                             lineHeight = 30.sp,
                             fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
-                Spacer(Modifier.height(48.dp))
+                Spacer(Modifier.height(56.dp))
             }
             if (!providerLabel.isNullOrBlank()) {
                 ProviderBadgePill(
@@ -152,7 +153,7 @@ fun LyricsCanvas(
                     accentColor = tokens.accent,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 24.dp, bottom = 8.dp),
+                        .padding(end = 28.dp, bottom = 8.dp),
                 )
             }
         }
@@ -178,12 +179,10 @@ fun LyricsCanvas(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = 24.dp,
-                end = 36.dp,
-                top = 56.dp,
-                bottom = 96.dp,
+                horizontal = 28.dp,
+                vertical = 64.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .verticalFadeEdge(),
@@ -219,8 +218,8 @@ fun LyricsCanvas(
                     isActive -> 1.0f
                     distance == 1 -> 0.48f
                     distance == 2 -> 0.34f
-                    distance == 3 -> 0.26f
-                    else -> 0.20f
+                    distance == 3 -> 0.24f
+                    else -> 0.16f
                 }
                 val targetScale = when {
                     isActive -> 1.0f
@@ -243,7 +242,6 @@ fun LyricsCanvas(
                     ),
                 )
 
-                // Check for instrumental gap >= 8s after this active line
                 val nextLineTs = lines.getOrNull(idx + 1)?.timestampMs
                 val gapMs = if (nextLineTs != null) nextLineTs - line.timestampMs else 0L
                 val lineEndOffset = line.endMs?.let { (it - line.timestampMs).coerceAtLeast(1_200L) } ?: 3_500L
@@ -261,7 +259,7 @@ fun LyricsCanvas(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSeek(line.timestampMs) }
-                            .padding(vertical = 2.dp, horizontal = 4.dp)
+                            .padding(vertical = 2.dp)
                             .graphicsLayer {
                                 alpha = animatedAlpha
                                 scaleX = animatedScale
@@ -281,14 +279,15 @@ fun LyricsCanvas(
                                 modifier = Modifier.fillMaxWidth(),
                                 style = TextStyle(
                                     color = Color.White,
-                                    fontSize = if (isActive) 26.sp else 22.sp,
-                                    lineHeight = if (isActive) 34.sp else 30.sp,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontSize = if (isActive) 28.sp else 22.sp,
+                                    lineHeight = if (isActive) 36.sp else 30.sp,
+                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    letterSpacing = if (isActive) (-0.3).sp else 0.sp,
                                     shadow = if (isActive) {
                                         Shadow(
-                                            color = Color(0x40FFFFFF),
+                                            color = Color(0x48FFFFFF),
                                             offset = Offset.Zero,
-                                            blurRadius = 16f,
+                                            blurRadius = 18f,
                                         )
                                     } else {
                                         null
@@ -320,6 +319,10 @@ fun LyricsCanvas(
                     }
                 }
             }
+
+            item(key = "bottom_breathing_room") {
+                Spacer(Modifier.height(40.dp))
+            }
         }
 
         if (!providerLabel.isNullOrBlank()) {
@@ -329,7 +332,7 @@ fun LyricsCanvas(
                 accentColor = tokens.accent,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 8.dp),
+                    .padding(end = 28.dp, bottom = 8.dp),
             )
         }
     }
@@ -405,8 +408,7 @@ private fun ProviderBadgePill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0x22FFFFFF))
-            .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(50))
+            .background(Color(0x18FFFFFF))
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -419,7 +421,7 @@ private fun ProviderBadgePill(
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = Color(0xC8FFFFFF),
+            color = Color(0xB8FFFFFF),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.2.sp,
@@ -433,10 +435,10 @@ private fun Modifier.verticalFadeEdge(): Modifier = this
         drawContent()
         drawRect(
             brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.08f to Color.Black,
-                0.86f to Color.Black,
-                1f to Color.Transparent,
+                0.00f to Color.Transparent,
+                0.10f to Color.Black,
+                0.84f to Color.Black,
+                1.00f to Color.Transparent,
             ),
             blendMode = BlendMode.DstIn,
         )
