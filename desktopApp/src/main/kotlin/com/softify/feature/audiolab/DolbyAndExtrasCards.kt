@@ -261,7 +261,9 @@ fun DolbyAndExtrasCards(
                             onConfigChange(config.copy(dolbyAtmosEnabled = enabled))
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
+                    ) {
+                        DolbyContourMetrics(enabled = config.dolbyAtmosEnabled)
+                    }
                     CrossfeedCard(
                         config = config,
                         onConfigChange = onConfigChange,
@@ -312,7 +314,9 @@ fun DolbyAndExtrasCards(
                     onToggle = { enabled ->
                         onConfigChange(config.copy(dolbyAtmosEnabled = enabled))
                     },
-                )
+                ) {
+                    DolbyContourMetrics(enabled = config.dolbyAtmosEnabled)
+                }
                 CrossfeedCard(config = config, onConfigChange = onConfigChange)
                 LabCard(
                     title = "Loudness Contour",
@@ -550,6 +554,56 @@ private fun LabCard(
             Spacer(Modifier.height(14.dp))
             content()
         }
+    }
+}
+
+@Composable
+private fun DolbyContourMetrics(enabled: Boolean) {
+    val metrics = listOf(
+        "SUB BASS" to "+2.5 dB",
+        "AIR SHELF" to "+2.8 dB",
+        "STAGE FLOOR" to "≥ 72%",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            metrics.forEach { (label, value) ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LabWellBg)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = LabMutedText,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Text(
+                        text = value,
+                        color = if (enabled) LabTextPrimary else LabSecondaryText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        Text(
+            text = if (enabled) {
+                "Active psychoacoustic contour applied without overriding 8D or Reverb."
+            } else {
+                "Enable to lift low-end warmth, air sparkle, and minimum stereo width."
+            },
+            color = LabMutedText,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+        )
     }
 }
 
