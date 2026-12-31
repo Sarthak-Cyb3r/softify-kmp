@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,9 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,14 +25,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.softify.core.design.AudioLabPalette
 import com.softify.core.model.AudioLabConfig
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val CROSSFEED_PRESETS = listOf(
@@ -53,20 +53,22 @@ private val VOCAL_MODES = listOf(
 )
 
 /**
- * 3D Sims cube visualizer, Dolby Atmos Surround, BS2B Crossfeed, Loudness, Pitch Shift & Vocal Separator cards.
+ * 3D Sims perspective room preview matching audio_fx.jpg —
+ * #0B0B0D inner rounded box, perspective wireframe room + floor grid, glowing colored spheres
+ * with vertical drop stems to translucent ellipses on the floor.
  */
 @Composable
 fun ThreeDSimsCubeCanvas(
     enabled: Boolean,
     widthPct: Int,
-    modifier: Modifier = Modifier.fillMaxWidth().height(110.dp),
+    modifier: Modifier = Modifier.fillMaxWidth().height(148.dp),
 ) {
     val transition = rememberInfiniteTransition(label = "three_d_sims_cube")
     val animYaw by transition.animateFloat(
-        initialValue = -0.18f,
-        targetValue = 0.18f,
+        initialValue = -0.14f,
+        targetValue = 0.08f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 5800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "cube_yaw",
@@ -75,33 +77,41 @@ fun ThreeDSimsCubeCanvas(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "cube_pulse",
     )
 
-    val yaw = if (enabled) animYaw else 0f
+    val yaw = if (enabled) animYaw else -0.08f
     val pulse = if (enabled) animPulse else 0f
 
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(LabInnerRoomBg),
+    ) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
-        val cy = h / 2f
-        val boxW = min(w * 0.50f, 170f)
-        val boxH = min(h * 0.54f, 68f)
-        val boxD = boxW * 0.42f
+        val cy = h * 0.54f
+        val boxW = min(w * 0.36f, 152.dp.toPx())
+        val boxH = min(h * 0.44f, 68.dp.toPx())
+        val boxD = boxW * 0.72f
 
         val cosY = cos(yaw)
         val sinY = sin(yaw)
-        val pitchOffset = 0.16f
+        val pitch = 0.34f
+        val cosP = cos(pitch)
+        val sinP = sin(pitch)
 
         fun project(x: Float, y: Float, z: Float): Offset {
+            // Yaw around Y then tilt slightly downward to reveal floor grid
             val rx = x * cosY - z * sinY
-            val rz = x * sinY + z * cosY
-            val ry = y + rz * pitchOffset
-            val perspective = 1f / (1f + rz / (boxW * 3.1f))
+            val rz1 = x * sinY + z * cosY
+            val ry = y * cosP - rz1 * sinP
+            val rz = y * sinP + rz1 * cosP
+            val perspective = 1f / (1f + rz / (boxW * 2.55f))
             return Offset(cx + rx * perspective, cy + ry * perspective)
         }
 
@@ -109,7 +119,26 @@ fun ThreeDSimsCubeCanvas(
         val hh = boxH / 2f
         val hd = boxD / 2f
 
-        // 3D room wireframe vertices
+        // 4×4 perspective floor grid (y = +hh)
+        val gridColor = if (enabled) Color(0xFF28282C) else Color(0xFF1A1A1D)
+        val gridSteps = 4
+        for (i in 1 until gridSteps) {
+            val t = -1f + 2f * (i.toFloat() / gridSteps)
+            drawLine(
+                color = gridColor,
+                start = project(t * hw, hh, -hd),
+                end = project(t * hw, hh, hd),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+            drawLine(
+                color = gridColor,
+                start = project(-hw, hh, t * hd),
+                end = project(hw, hh, t * hd),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+        }
+
+        // Room wireframe vertices
         val flt = project(-hw, -hh, -hd)
         val frt = project(hw, -hh, -hd)
         val frb = project(hw, hh, -hd)
@@ -120,45 +149,101 @@ fun ThreeDSimsCubeCanvas(
         val brb = project(hw, hh, hd)
         val blb = project(-hw, hh, hd)
 
-        val stroke = if (enabled) Color(0x66FFFFFF) else Color(0x28FFFFFF)
-        val backStroke = if (enabled) Color(0x38FFFFFF) else Color(0x18FFFFFF)
-        val dropStroke = if (enabled) Color(0x26FFFFFF) else Color(0x12FFFFFF)
+        val frontEdge = if (enabled) Color(0x88FFFFFF) else Color(0x36FFFFFF)
+        val backEdge = if (enabled) Color(0x3AFFFFFF) else Color(0x1EFFFFFF)
+        val stemColor = if (enabled) Color(0x36FFFFFF) else Color(0x18FFFFFF)
 
         // Back face
         listOf(blt to brt, brt to brb, brb to blb, blb to blt).forEach { (a, b) ->
-            drawLine(backStroke, a, b, strokeWidth = 1.1f)
+            drawLine(backEdge, a, b, strokeWidth = 0.9.dp.toPx())
         }
-        // Depth edges & front face
+        // Depth & front edges
         listOf(
             flt to blt, frt to brt, frb to brb, flb to blb,
             flt to frt, frt to frb, frb to flb, flb to flt,
         ).forEach { (a, b) ->
-            drawLine(stroke, a, b, strokeWidth = 1.4f)
+            drawLine(frontEdge, a, b, strokeWidth = 1.0.dp.toPx())
         }
 
-        val spread = (widthPct.coerceIn(0, 100) / 100f).coerceAtLeast(0.25f)
-        val alpha = if (enabled) 1f else 0.4f
-        val nodePulse = 1f + pulse * 0.28f
+        val spread = (widthPct.coerceIn(0, 100) / 100f).coerceAtLeast(0.28f)
+        val alpha = if (enabled) 1f else 0.38f
+        val haloPulse = 1f + pulse * 0.24f
+        val drift = if (enabled) sin(pulse * PI.toFloat()) * 3.dp.toPx() else 0f
 
-        data class SpatialNode(val x: Float, val y: Float, val z: Float, val color: Color, val radius: Float)
-
-        val driftY = if (enabled) sin(pulse * Math.PI.toFloat()) * 3.5f else 0f
-        val nodes = listOf(
-            SpatialNode(-hw * 0.62f * spread, -hh * 0.15f + driftY, -hd * 0.22f, Color(0xFF38BDF8), 5.0f),
-            SpatialNode(hw * 0.56f * spread, -hh * 0.20f - driftY * 0.7f, hd * 0.24f, Color(0xFF4ADE80), 5.0f),
-            SpatialNode(-hw * 0.26f * spread, hh * 0.34f - driftY * 0.5f, hd * 0.30f, Color(0xFFFACC15), 4.8f),
-            SpatialNode(hw * 0.24f * spread, -hh * 0.48f + driftY * 0.6f, -hd * 0.30f, Color(0xFFF472B6), 4.8f),
-            SpatialNode(-hw * 0.08f, -hh * 0.36f - driftY * 0.4f, hd * 0.18f, Color(0xFFC084FC), 4.4f),
-            SpatialNode(0f, 0f, 0f, Color.White, 5.8f),
+        data class SpatialOrb(
+            val x: Float,
+            val y: Float,
+            val z: Float,
+            val color: Color,
+            val radiusDp: Float,
+            val floorScale: Float,
         )
 
-        nodes.forEach { n ->
-            val p = project(n.x, n.y, n.z)
-            val floor = project(n.x, hh, n.z)
-            drawLine(dropStroke, p, floor, strokeWidth = 0.9f)
-            drawCircle(n.color.copy(alpha = 0.18f * alpha), radius = n.radius * 0.9f, center = floor)
-            drawCircle(n.color.copy(alpha = 0.24f * alpha), radius = n.radius * 2.0f * nodePulse, center = p)
-            drawCircle(n.color.copy(alpha = alpha), radius = n.radius, center = p)
+        val orbs = listOf(
+            // Back-left blue orb
+            SpatialOrb(-hw * 0.56f * spread, -hh * 0.08f + drift, hd * 0.25f, Color(0xFF38BDF8), 4.6f, 1.0f),
+            // Back-center amber/gold orb
+            SpatialOrb(-hw * 0.08f, -hh * 0.28f - drift * 0.6f, hd * 0.34f, Color(0xFFFACC15), 4.8f, 1.0f),
+            // Back-right pink orb
+            SpatialOrb(hw * 0.42f * spread, -hh * 0.14f + drift * 0.5f, hd * 0.28f, Color(0xFFF472B6), 4.8f, 1.0f),
+            // Center-front bright white core
+            SpatialOrb(-hw * 0.02f, hh * 0.16f - drift * 0.3f, -hd * 0.08f, Color(0xFFE5F4FF), 5.6f, 1.5f),
+            // Center-right teal/green orb
+            SpatialOrb(hw * 0.22f * spread, hh * 0.12f + drift * 0.4f, -hd * 0.18f, Color(0xFF2DD4BF), 5.0f, 1.4f),
+            // Deep-left soft lavender orb
+            SpatialOrb(-hw * 0.26f * spread, hh * 0.06f - drift * 0.4f, -hd * 0.24f, Color(0xFFC084FC), 3.6f, 0.9f),
+        )
+
+        // Draw floor ellipses and vertical drop stems first so spheres float cleanly on top
+        orbs.forEach { orb ->
+            val p = project(orb.x, orb.y, orb.z)
+            val floor = project(orb.x, hh, orb.z)
+            val rPx = orb.radiusDp.dp.toPx()
+
+            // Vertical drop stem to floor
+            drawLine(
+                color = stemColor,
+                start = p,
+                end = floor,
+                strokeWidth = 0.8.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            // Translucent perspective floor ellipse
+            val rx = rPx * 1.35f * orb.floorScale
+            val ry = rx * 0.42f
+            drawOval(
+                color = orb.color.copy(alpha = 0.22f * alpha),
+                topLeft = Offset(floor.x - rx, floor.y - ry),
+                size = Size(rx * 2f, ry * 2f),
+            )
+        }
+
+        // Draw glowing colored spheres with subtle specular highlights
+        orbs.forEach { orb ->
+            val p = project(orb.x, orb.y, orb.z)
+            val rPx = orb.radiusDp.dp.toPx()
+
+            drawCircle(
+                color = orb.color.copy(alpha = 0.16f * alpha),
+                radius = rPx * 2.5f * haloPulse,
+                center = p,
+            )
+            drawCircle(
+                color = orb.color.copy(alpha = 0.34f * alpha),
+                radius = rPx * 1.55f,
+                center = p,
+            )
+            drawCircle(
+                color = orb.color.copy(alpha = alpha),
+                radius = rPx,
+                center = p,
+            )
+            // Crisp specular glint
+            drawCircle(
+                color = Color.White.copy(alpha = 0.72f * alpha),
+                radius = rPx * 0.32f,
+                center = Offset(p.x - rPx * 0.28f, p.y - rPx * 0.28f),
+            )
         }
     }
 }
@@ -193,14 +278,7 @@ fun DolbyAndExtrasCards(
             checked = config.crossfeedEnabled,
             onToggle = { onConfigChange(config.copy(crossfeedEnabled = it)) },
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(AudioLabPalette.WellRadius))
-                    .background(AudioLabPalette.Well)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -211,31 +289,29 @@ fun DolbyAndExtrasCards(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) AudioLabPalette.PillActiveBg else Color(0xFF28282D))
+                                .background(if (active) Color.White else Color(0xFF28282B))
                                 .clickable {
                                     onConfigChange(config.copy(crossfeedEnabled = true, crossfeedPct = pct))
                                 }
-                                .padding(vertical = 7.dp),
+                                .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = label,
-                                color = if (active) AudioLabPalette.PillActiveFg else AudioLabPalette.PillInactiveFg,
+                                color = if (active) Color.Black else Color(0xFFD1D1D6),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Blend", color = Color(0xFF8E8E93), fontSize = 12.sp)
-                    Text("${config.crossfeedPct}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Slider(
+                CapsuleSliderRow(
+                    label = "Blend",
+                    valueText = "${config.crossfeedPct}%",
                     value = config.crossfeedPct.toFloat(),
                     valueRange = 0f..100f,
+                    enabled = config.crossfeedEnabled,
                     onValueChange = { onConfigChange(config.copy(crossfeedPct = it.toInt())) },
-                    colors = wellSliderColors(),
                 )
             }
         }
@@ -255,63 +331,61 @@ fun DolbyAndExtrasCards(
         )
 
         // Pitch Shift
-        Surface(
-            shape = RoundedCornerShape(AudioLabPalette.CardRadius),
-            color = AudioLabPalette.Card,
-            border = BorderStroke(AudioLabPalette.BorderWidth, AudioLabPalette.CardBorder),
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(LabCardRadius))
+                .background(LabCardBg)
+                .padding(18.dp),
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("Pitch Shift", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Real-time semitone transpose", color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
+                        Text("Pitch Shift", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Real-time semitone transpose", color = LabMutedText, fontSize = 12.sp)
                     }
-                    Text("%+.1f st".format(config.pitchSemitones), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(AudioLabPalette.WellRadius))
-                        .background(AudioLabPalette.Well)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Slider(
-                        value = config.pitchSemitones,
-                        valueRange = -12f..12f,
-                        onValueChange = { onConfigChange(config.copy(pitchSemitones = it)) },
-                        colors = wellSliderColors(),
+                    Text(
+                        text = formatSignedSemitones(config.pitchSemitones),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("-12 st", color = Color(0xFF8E8E93), fontSize = 10.sp)
-                        Text("0", color = Color(0xFF8E8E93), fontSize = 10.sp)
-                        Text("+12 st", color = Color(0xFF8E8E93), fontSize = 10.sp)
-                    }
+                }
+                CapsuleSlider(
+                    value = config.pitchSemitones,
+                    valueRange = -12f..12f,
+                    onValueChange = { onConfigChange(config.copy(pitchSemitones = it)) },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("-12 st", color = LabMutedText, fontSize = 10.sp)
+                    Text("0", color = LabMutedText, fontSize = 10.sp)
+                    Text("+12 st", color = LabMutedText, fontSize = 10.sp)
                 }
             }
         }
 
         // Vocal Separator / Karaoke
-        Surface(
-            shape = RoundedCornerShape(AudioLabPalette.CardRadius),
-            color = AudioLabPalette.Card,
-            border = BorderStroke(AudioLabPalette.BorderWidth, AudioLabPalette.CardBorder),
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(LabCardRadius))
+                .background(LabCardBg)
+                .padding(18.dp),
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
-                    Text("Vocal Separator", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Isolate vocals or create karaoke backing tracks", color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
+                    Text("Vocal Separator", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Isolate vocals or create karaoke backing tracks", color = LabMutedText, fontSize = 12.sp)
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(50))
-                        .background(AudioLabPalette.Well)
+                        .background(LabWellBg)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -321,7 +395,7 @@ fun DolbyAndExtrasCards(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) AudioLabPalette.PillActiveBg else Color.Transparent)
+                                .background(if (active) Color.White else Color.Transparent)
                                 .clickable {
                                     val updated = when (mode) {
                                         1 -> config.copy(vocalMode = 1, vocalLevelPct = 15, instrumentalLevelPct = 100)
@@ -335,7 +409,7 @@ fun DolbyAndExtrasCards(
                         ) {
                             Text(
                                 text = label,
-                                color = if (active) AudioLabPalette.PillActiveFg else AudioLabPalette.PillInactiveFg,
+                                color = if (active) Color.Black else LabSecondaryText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -343,35 +417,21 @@ fun DolbyAndExtrasCards(
                     }
                 }
                 if (config.vocalMode != 0) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(AudioLabPalette.WellRadius))
-                            .background(AudioLabPalette.Well)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Vocals", color = Color(0xFF8E8E93), fontSize = 12.sp)
-                            Text("${config.vocalLevelPct}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Slider(
-                            value = config.vocalLevelPct.toFloat(),
-                            valueRange = 0f..150f,
-                            onValueChange = { onConfigChange(config.copy(vocalMode = 3, vocalLevelPct = it.toInt())) },
-                            colors = wellSliderColors(),
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Instrumental", color = Color(0xFF8E8E93), fontSize = 12.sp)
-                            Text("${config.instrumentalLevelPct}%", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Slider(
-                            value = config.instrumentalLevelPct.toFloat(),
-                            valueRange = 0f..150f,
-                            onValueChange = { onConfigChange(config.copy(vocalMode = 3, instrumentalLevelPct = it.toInt())) },
-                            colors = wellSliderColors(),
-                        )
-                    }
+                    Spacer(Modifier.height(2.dp))
+                    CapsuleSliderRow(
+                        label = "Vocals",
+                        valueText = "${config.vocalLevelPct}%",
+                        value = config.vocalLevelPct.toFloat(),
+                        valueRange = 0f..150f,
+                        onValueChange = { onConfigChange(config.copy(vocalMode = 3, vocalLevelPct = it.toInt())) },
+                    )
+                    CapsuleSliderRow(
+                        label = "Instrumental",
+                        valueText = "${config.instrumentalLevelPct}%",
+                        value = config.instrumentalLevelPct.toFloat(),
+                        valueRange = 0f..150f,
+                        onValueChange = { onConfigChange(config.copy(vocalMode = 3, instrumentalLevelPct = it.toInt())) },
+                    )
                 }
             }
         }
@@ -386,35 +446,36 @@ private fun LabCard(
     onToggle: (Boolean) -> Unit,
     content: (@Composable () -> Unit)? = null,
 ) {
-    Surface(
-        shape = RoundedCornerShape(AudioLabPalette.CardRadius),
-        color = AudioLabPalette.Card,
-        border = BorderStroke(AudioLabPalette.BorderWidth, AudioLabPalette.CardBorder),
-        modifier = Modifier.fillMaxWidth(),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LabCardRadius))
+            .background(LabCardBg)
+            .padding(18.dp),
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(subtitle, color = AudioLabPalette.PillInactiveFg, fontSize = 12.sp)
+                    Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(subtitle, color = LabMutedText, fontSize = 12.sp)
                 }
                 WhitePillToggle(checked = checked, onCheckedChange = onToggle)
             }
             if (content != null) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 content()
             }
         }
     }
 }
 
-@Composable
-private fun wellSliderColors() = SliderDefaults.colors(
-    thumbColor = Color.White,
-    activeTrackColor = Color.White,
-    inactiveTrackColor = Color(0xFF33333A),
-)
+private fun formatSignedSemitones(value: Float): String {
+    val tenths = (value * 10f).roundToInt()
+    val sign = if (tenths >= 0) "+" else "-"
+    val absT = abs(tenths)
+    return "$sign${absT / 10}.${absT % 10} st"
+}

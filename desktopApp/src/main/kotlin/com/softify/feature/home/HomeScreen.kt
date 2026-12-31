@@ -1,7 +1,6 @@
 package com.softify.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -40,23 +39,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.softify.core.model.Track
 
-private val MochyCanvas = Color(0xFF0A0A0A)
-private val MochyCard = Color(0xFF161616)
-private val MochyPill = Color(0xFF1E1E1E)
-private val MochyBorder = Color(0xFF262626)
+private val MochyCanvas = Color(0xFF000000)
+private val MochySurface = Color(0xFF141416)
+private val MochyPill = Color(0xFF1C1C1E)
 private val MochyTextPrimary = Color(0xFFFFFFFF)
 private val MochyTextSecondary = Color(0xFF8E8E93)
 private val MochyLiveGreen = Color(0xFF4ADE80)
-private val MochyHeroCrimson = Color(0xFF8B1A2B)
-private val MochyHeroDeep = Color(0xFF26080E)
-private val MochyTranslucentPill = Color(0x1FFFFFFF)
+private val MochyHeroCrimson = Color(0xFF7A1D24)
+private val MochyHeroWarm = Color(0xFF3E3533)
+private val MochyFrostedPill = Color(0x28FFFFFF)
 
 private val HomeMoods = listOf(
     "Workout",
@@ -124,74 +125,30 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MochyCanvas),
-        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 22.dp),
+        contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
-        // Header row: Bold "Home" + compact mood pills
-        item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(
-                    text = "Home",
-                    color = MochyTextPrimary,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HomeMoods.forEach { mood ->
-                        val active = mood == selectedMood
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) MochyTextPrimary else MochyPill)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (active) MochyTextPrimary else Color(0xFF282828),
-                                    shape = RoundedCornerShape(50),
-                                )
-                                .clickable { onSelectMood(if (active) "All" else mood) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = mood,
-                                color = if (active) MochyCanvas else Color(0xFFE5E5E5),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Hero Recommendation Card
+        // Seamless edge-to-edge top hero wash dissolving softly into pure #000000
         item(key = "hero") {
-            if (heroTrack != null) {
-                HeroRecommendationCard(
-                    track = heroTrack,
-                    onClick = { onPlayTrack(heroTrack) },
-                    onViewClick = { onPlayTrack(heroTrack) },
-                )
-            } else {
-                WelcomeHeroCard(
-                    onExploreClick = { onSelectMood("Chill") },
-                )
-            }
+            SeamlessHeroSection(
+                heroTrack = heroTrack,
+                selectedMood = selectedMood,
+                onSelectMood = onSelectMood,
+                onPlayHero = {
+                    if (heroTrack != null) onPlayTrack(heroTrack) else onSelectMood("Chill")
+                },
+            )
         }
 
-        // Recently Played carousel
+        // Recently Played horizontal shelf of borderless 152.dp rounded-16.dp cover cards
         if (uniqueRecent.isNotEmpty()) {
             item(key = "recently_played") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SectionChevronHeader(title = "Recently Played")
+                    Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                        SectionChevronHeader(title = "Recently Played")
+                    }
                     LazyRow(
+                        contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         items(uniqueRecent.take(18), key = { "recent_${it.id}" }) { track ->
@@ -205,11 +162,14 @@ fun HomeScreen(
             }
         }
 
-        // FOR YOU / Recommended for you (paged 3-row track list columns)
+        // FOR YOU / Recommended for you — completely borderless track rows
         if (recommendedColumns.isNotEmpty()) {
             item(key = "recommended") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             text = "FOR YOU",
                             color = MochyTextSecondary,
@@ -220,19 +180,20 @@ fun HomeScreen(
                         Text(
                             text = "Recommended for you",
                             color = MochyTextPrimary,
-                            fontSize = 20.sp,
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
+                            letterSpacing = (-0.4).sp,
                         )
                     }
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         items(recommendedColumns.size, key = { "rec_col_$it" }) { index ->
                             val columnTracks = recommendedColumns[index]
                             Column(
-                                modifier = Modifier.width(326.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.width(340.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 columnTracks.forEach { track ->
                                     RecommendedTrackRow(
@@ -248,18 +209,20 @@ fun HomeScreen(
             }
         }
 
-        // Artist List bento cards
+        // Artist List borderless tonal cards
         if (artistClusters.isNotEmpty()) {
             item(key = "artist_list") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
                         text = "Artist List",
                         color = MochyTextPrimary,
-                        fontSize = 20.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
+                        letterSpacing = (-0.4).sp,
+                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     LazyRow(
+                        contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         items(artistClusters, key = { "artist_${it.artist}" }) { cluster ->
@@ -273,59 +236,89 @@ fun HomeScreen(
             }
         }
 
-        // Audio Lab quick-access bento tile
+        // Audio Lab quick-access borderless tonal tile
         item(key = "audio_lab_tile") {
-            AudioLabQuickTile(onClick = onOpenAudioLab)
+            Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                AudioLabQuickTile(onClick = onOpenAudioLab)
+            }
         }
     }
 }
 
 @Composable
-private fun HeroRecommendationCard(
-    track: Track,
-    onClick: () -> Unit,
-    onViewClick: () -> Unit,
+private fun SeamlessHeroSection(
+    heroTrack: Track?,
+    selectedMood: String,
+    onSelectMood: (String) -> Unit,
+    onPlayHero: () -> Unit,
 ) {
-    val primaryArtist = remember(track.artist) { primaryArtistName(track.artist) }
-    val shape = RoundedCornerShape(22.dp)
+    val primaryArtist = remember(heroTrack?.artist) {
+        heroTrack?.artist?.let { primaryArtistName(it) } ?: "Softify"
+    }
+    val heroCoverUrl = heroTrack?.coverUrl?.takeIf { it.isNotBlank() }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(232.dp)
-            .clip(shape)
-            .background(Color(0xFF100A0B))
+            .height(312.dp)
+            .background(MochyCanvas)
             .drawBehind {
+                // Soft ambient wash dissolving smoothly into pure #000000
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            MochyHeroCrimson.copy(alpha = 0.88f),
-                            MochyHeroDeep.copy(alpha = 0.92f),
-                            Color(0xFF0A0A0A),
+                            MochyHeroCrimson.copy(alpha = 0.62f),
+                            MochyHeroWarm.copy(alpha = 0.36f),
+                            Color(0xFF000000),
                         ),
-                        center = Offset(size.width * 0.72f, size.height * 0.42f),
-                        radius = size.width * 0.68f,
+                        center = Offset(size.width * 0.56f, size.height * 0.30f),
+                        radius = size.width * 0.72f,
                     ),
                 )
             }
-            .border(1.dp, Color(0xFF2B1B1E), shape)
-            .clickable { onClick() },
+            .clickable(onClick = onPlayHero),
     ) {
-        // Right/center cover artwork
+        // Subtle full-bleed artwork backdrop when available
+        if (heroCoverUrl != null) {
+            AsyncImage(
+                model = heroCoverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.24f,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Vertical dissolve into pure #000000 at bottom + light top readability fade
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0x4D000000),
+                            0.35f to Color(0x18000000),
+                            0.68f to Color(0xB8000000),
+                            1.0f to MochyCanvas,
+                        ),
+                    ),
+                ),
+        )
+
+        // Centered/right focal cover art floating softly above the dissolve
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 26.dp)
-                .size(180.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF1E1416))
-                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(16.dp)),
+                .padding(end = 36.dp, top = 26.dp, bottom = 18.dp)
+                .size(192.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0x33141416)),
             contentAlignment = Alignment.Center,
         ) {
-            if (!track.coverUrl.isNullOrBlank()) {
+            if (heroCoverUrl != null) {
                 AsyncImage(
-                    model = track.coverUrl,
-                    contentDescription = track.title,
+                    model = heroCoverUrl,
+                    contentDescription = heroTrack?.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -333,188 +326,134 @@ private fun HeroRecommendationCard(
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = Color(0x88FFFFFF),
-                    modifier = Modifier.size(56.dp),
+                    tint = Color(0xCCFFFFFF),
+                    modifier = Modifier.size(64.dp),
                 )
             }
         }
 
-        // Bottom-left darkening scrim for crisp readability
+        // Bottom-left vignette so hero copy pops effortlessly without a card box
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
                         colorStops = arrayOf(
-                            0.0f to Color(0xD90A0A0A),
-                            0.52f to Color(0x9912080A),
+                            0.0f to Color(0xCC000000),
+                            0.46f to Color(0x66000000),
                             1.0f to Color.Transparent,
                         ),
                     ),
                 ),
         )
 
-        // Bottom-left editorial copy + "View →" pill
-        Column(
+        // Compact borderless mood pills sitting cleanly at top edge
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(0.64f)
-                .padding(start = 24.dp, bottom = 22.dp, top = 22.dp, end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "BECAUSE YOU LISTEN TO ${primaryArtist.uppercase()}",
-                color = Color(0xCCFFFFFF),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.1.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = track.title,
-                color = MochyTextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 30.sp,
-                letterSpacing = (-0.5).sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = buildString {
-                    append(track.artist)
-                    if (!track.album.isNullOrBlank()) {
-                        append(" • ")
-                        append(track.album)
-                    }
-                },
-                color = Color(0xB3E5E5E5),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            HeroViewPill(
-                label = "View",
-                onClick = onViewClick,
-            )
-        }
-    }
-}
-
-@Composable
-private fun WelcomeHeroCard(
-    onExploreClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(22.dp)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(216.dp)
-            .clip(shape)
-            .background(Color(0xFF100A0B))
-            .drawBehind {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MochyHeroCrimson.copy(alpha = 0.78f),
-                            MochyHeroDeep.copy(alpha = 0.90f),
-                            Color(0xFF0A0A0A),
-                        ),
-                        center = Offset(size.width * 0.78f, size.height * 0.45f),
-                        radius = size.width * 0.65f,
-                    ),
-                )
+            HomeMoods.forEach { mood ->
+                val active = mood == selectedMood
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) MochyTextPrimary else Color(0xB31C1C1E))
+                        .clickable { onSelectMood(if (active) "All" else mood) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = mood,
+                        color = if (active) MochyCanvas else Color(0xFFE5E5EA),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
             }
-            .border(1.dp, Color(0xFF2B1B1E), shape)
-            .clickable { onExploreClick() },
-    ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 36.dp)
-                .size(132.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color(0x1FFFFFFF))
-                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(28.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = Color(0xE6FFFFFF),
-                modifier = Modifier.size(64.dp),
-            )
         }
 
+        // Hero editorial copy + frosted #FFFFFF28 "View →" pill directly over wash
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.68f)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 24.dp, end = 16.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = "BECAUSE YOU'RE HERE",
-                color = Color(0xCCFFFFFF),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.1.sp,
-            )
-            Text(
-                text = "Start your next session",
-                color = MochyTextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 30.sp,
-                letterSpacing = (-0.5).sp,
-                maxLines = 2,
-            )
-            Text(
-                text = "Pick a mood pill above or search to stream lossless FLAC, 320 kbps AAC, or YouTube Music.",
-                color = Color(0xB3E5E5E5),
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            HeroViewPill(
-                label = "View",
-                onClick = onExploreClick,
-            )
-        }
-    }
-}
+            if (heroTrack != null) {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = Color(0xB8FFFFFF), fontWeight = FontWeight.Normal)) {
+                            append("Because you listen to ")
+                        }
+                        withStyle(SpanStyle(color = Color(0xE6FFFFFF), fontWeight = FontWeight.SemiBold)) {
+                            append(primaryArtist)
+                        }
+                    },
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = heroTrack.title,
+                    color = MochyTextPrimary,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 35.sp,
+                    letterSpacing = (-0.7).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = "Because you're here",
+                    color = Color(0xB8FFFFFF),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "Start your next session",
+                    color = MochyTextPrimary,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 35.sp,
+                    letterSpacing = (-0.7).sp,
+                    maxLines = 2,
+                )
+            }
 
-@Composable
-private fun HeroViewPill(
-    label: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(MochyTranslucentPill)
-            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(50))
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = label,
-            color = MochyTextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-            contentDescription = null,
-            tint = MochyTextPrimary,
-            modifier = Modifier.size(15.dp),
-        )
+            Spacer(Modifier.height(6.dp))
+
+            // Frosted #FFFFFF28 borderless "View →" pill
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(MochyFrostedPill)
+                    .clickable(onClick = onPlayHero)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "View",
+                    color = MochyTextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = MochyTextPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 
@@ -527,9 +466,9 @@ private fun SectionChevronHeader(title: String) {
         Text(
             text = title,
             color = MochyTextPrimary,
-            fontSize = 20.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.3).sp,
+            letterSpacing = (-0.4).sp,
         )
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
@@ -547,18 +486,17 @@ private fun RecentlyPlayedCard(
 ) {
     Column(
         modifier = Modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(152.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() }
-            .padding(bottom = 4.dp),
+            .padding(bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(148.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MochyCard)
-                .border(1.dp, Color(0xFF202020), RoundedCornerShape(14.dp)),
+                .size(152.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MochySurface),
             contentAlignment = Alignment.Center,
         ) {
             if (!track.coverUrl.isNullOrBlank()) {
@@ -573,7 +511,7 @@ private fun RecentlyPlayedCard(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
                     tint = Color(0xFF5A5A60),
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(38.dp),
                 )
             }
         }
@@ -581,7 +519,7 @@ private fun RecentlyPlayedCard(
             Text(
                 text = track.title,
                 color = MochyTextPrimary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -589,7 +527,8 @@ private fun RecentlyPlayedCard(
             Text(
                 text = track.artist,
                 color = MochyTextSecondary,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -607,17 +546,16 @@ private fun RecommendedTrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF111111))
             .clickable { onPlay() }
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(52.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MochyCard),
+                .background(MochySurface),
             contentAlignment = Alignment.Center,
         ) {
             if (!track.coverUrl.isNullOrBlank()) {
@@ -632,7 +570,7 @@ private fun RecommendedTrackRow(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
                     tint = Color(0xFF5A5A60),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -644,7 +582,7 @@ private fun RecommendedTrackRow(
             Text(
                 text = track.title,
                 color = MochyTextPrimary,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -652,7 +590,7 @@ private fun RecommendedTrackRow(
             Text(
                 text = track.artist,
                 color = MochyTextSecondary,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -662,14 +600,15 @@ private fun RecommendedTrackRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
+                .background(MochyPill)
                 .clickable { onMenu() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.MoreHoriz,
                 contentDescription = "Track options",
-                tint = MochyTextSecondary,
-                modifier = Modifier.size(20.dp),
+                tint = Color(0xFFD1D1D6),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -687,8 +626,7 @@ private fun ArtistBentoCard(
         modifier = Modifier
             .width(206.dp)
             .clip(shape)
-            .background(MochyCard)
-            .border(1.dp, MochyBorder, shape)
+            .background(MochySurface)
             .clickable { onClick() }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -701,8 +639,7 @@ private fun ArtistBentoCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF262626))
-                    .border(1.dp, Color(0xFF333333), CircleShape),
+                    .background(Color(0xFF242426)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!cluster.primaryCoverUrl.isNullOrBlank()) {
@@ -743,10 +680,7 @@ private fun ArtistBentoCard(
             }
         }
 
-        // 2x2 mini thumbnail collage
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -774,7 +708,7 @@ private fun MiniCollageCell(
         modifier = modifier
             .height(68.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF222222)),
+            .background(Color(0xFF1F1F22)),
         contentAlignment = Alignment.Center,
     ) {
         if (!url.isNullOrBlank()) {
@@ -799,14 +733,13 @@ private fun MiniCollageCell(
 private fun AudioLabQuickTile(
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
+            .height(84.dp)
             .clip(shape)
-            .background(MochyCard)
-            .border(1.dp, MochyBorder, shape)
+            .background(MochySurface)
             .clickable { onClick() }
             .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -846,9 +779,8 @@ private fun AudioLabQuickTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Minimal wireframe EQ bars accent
             Row(
-                modifier = Modifier.height(34.dp),
+                modifier = Modifier.height(32.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -859,7 +791,7 @@ private fun AudioLabQuickTile(
                             .width(4.dp)
                             .fillMaxHeight(fraction)
                             .clip(RoundedCornerShape(50))
-                            .background(if (idx == 3) MochyLiveGreen.copy(alpha = 0.8f) else Color(0xFF333338)),
+                            .background(if (idx == 3) MochyLiveGreen.copy(alpha = 0.85f) else Color(0xFF333338)),
                     )
                 }
             }

@@ -1,8 +1,6 @@
 package com.softify.feature.library
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +40,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,12 +82,11 @@ fun LibraryScreen(
     onPlayAll: (List<Track>, Int) -> Unit = { list, i -> list.getOrNull(i)?.let(onPlayTrack) },
 ) {
     val tokens = SoftifyTokens.current
-    val canvasColor = if (tokens.isGlass) tokens.background else Color(0xFF0A0A0A)
-    val cardColor = if (tokens.isGlass) tokens.card else Color(0xFF161616)
-    val searchBarColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1C)
-    val wellColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF242424)
-    val borderColor = if (tokens.isGlass) tokens.glassBorder else Color(0x1FFFFFFF)
-    val chipInactiveBg = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1E1E1E)
+    val canvasColor = if (tokens.isGlass) tokens.background else Color(0xFF000000)
+    val cardColor = if (tokens.isGlass) tokens.card else Color(0xFF141416)
+    val searchBarColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
+    val wellColor = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
+    val chipInactiveBg = if (tokens.isGlass) tokens.surfaceElevated else Color(0xFF1C1C1E)
 
     var tab by remember { mutableStateOf("All") }
     var libraryQuery by remember { mutableStateOf("") }
@@ -141,9 +138,8 @@ fun LibraryScreen(
             .fillMaxSize()
             .background(canvasColor)
             .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Bold Mochy "Library" header (no Rewrap 26" banner)
         Text(
             text = "Library",
             color = Color.White,
@@ -152,15 +148,14 @@ fun LibraryScreen(
             letterSpacing = (-0.5).sp,
         )
 
-        // Inline #1C1C1C "Search your library" filter input
+        // Borderless #1C1C1E "Search your library" pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(RoundedCornerShape(50))
                 .background(searchBarColor)
-                .border(1.dp, Color(0xFF262626), RoundedCornerShape(50))
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -178,7 +173,7 @@ fun LibraryScreen(
                     Text(
                         text = "Search your library",
                         color = Color(0xFF8E8E93),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -189,7 +184,7 @@ fun LibraryScreen(
                     singleLine = true,
                     textStyle = TextStyle(
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     cursorBrush = SolidColor(Color.White),
@@ -202,21 +197,21 @@ fun LibraryScreen(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF2A2A2A))
+                        .background(Color(0xFF2C2C2E))
                         .clickable { libraryQuery = "" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear filter",
-                        tint = Color(0xFFE5E5E5),
+                        tint = Color(0xFFE5E5EA),
                         modifier = Modifier.size(14.dp),
                     )
                 }
             }
         }
 
-        // Horizontal filter chips with solid #FFFFFF / #0A0A0A active pill
+        // Clean borderless filter pills (NO Rewrap banner!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -229,17 +224,12 @@ fun LibraryScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(if (active) Color.White else chipInactiveBg)
-                        .border(
-                            width = 1.dp,
-                            color = if (active) Color.Transparent else Color(0xFF2A2A2A),
-                            shape = RoundedCornerShape(50),
-                        )
                         .clickable { tab = name }
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 ) {
                     Text(
                         text = name,
-                        color = if (active) Color(0xFF0A0A0A) else Color.White,
+                        color = if (active) Color(0xFF000000) else Color(0xFFE5E5EA),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -255,12 +245,11 @@ fun LibraryScreen(
                         title = "No matches found",
                         subtitle = "Nothing in your library matched \"$normalizedQuery\".",
                         cardColor = cardColor,
-                        borderColor = borderColor,
                         wellColor = wellColor,
                     )
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         contentPadding = PaddingValues(bottom = 28.dp),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -271,14 +260,12 @@ fun LibraryScreen(
                                     color = Color(0xFF8E8E93),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                                 )
                             }
                             items(filteredPlaylists, key = { "all_pl_${it.id}" }) { pl ->
                                 LibraryPlaylistRow(
                                     playlist = pl,
-                                    cardColor = cardColor,
-                                    borderColor = borderColor,
                                     wellColor = wellColor,
                                     onOpen = { onOpenPlaylist(pl) },
                                     onDelete = { onDeletePlaylist(pl) },
@@ -292,14 +279,16 @@ fun LibraryScreen(
                                     color = Color(0xFF8E8E93),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(start = 2.dp, top = if (filteredPlaylists.isNotEmpty()) 8.dp else 2.dp, bottom = 2.dp),
+                                    modifier = Modifier.padding(
+                                        start = 2.dp,
+                                        top = if (filteredPlaylists.isNotEmpty()) 12.dp else 4.dp,
+                                        bottom = 4.dp,
+                                    ),
                                 )
                             }
                             itemsIndexed(filteredTracks, key = { idx, t -> "all_${idx}_${t.id}" }) { idx, track ->
                                 LibraryTrackRow(
                                     track = track,
-                                    cardColor = cardColor,
-                                    borderColor = borderColor,
                                     wellColor = wellColor,
                                     onClick = { onPlayAll(filteredTracks, idx) },
                                 )
@@ -332,6 +321,7 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
                     modifier = Modifier.weight(1f),
                 ) {
+                    // 2x2 borderless #141416 Bento Counter Cards
                     item(key = "bento_row_1") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -343,10 +333,7 @@ fun LibraryScreen(
                                 coverUrls = songCovers,
                                 primaryIcon = Icons.Rounded.MusicNote,
                                 secondaryIcon = Icons.Rounded.QueueMusic,
-                                primaryTint = Color(0xFF2B4162),
-                                secondaryTint = Color(0xFF1F2D42),
                                 cardColor = cardColor,
-                                borderColor = borderColor,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     tab = when {
@@ -362,10 +349,7 @@ fun LibraryScreen(
                                 coverUrls = playlistCovers,
                                 primaryIcon = Icons.Rounded.LibraryMusic,
                                 secondaryIcon = Icons.Rounded.MusicNote,
-                                primaryTint = Color(0xFF3E315E),
-                                secondaryTint = Color(0xFF29203E),
                                 cardColor = cardColor,
-                                borderColor = borderColor,
                                 modifier = Modifier.weight(1f),
                                 onClick = { tab = "Playlists" },
                             )
@@ -383,10 +367,7 @@ fun LibraryScreen(
                                 coverUrls = albumCovers,
                                 primaryIcon = Icons.Rounded.Album,
                                 secondaryIcon = Icons.Rounded.MusicNote,
-                                primaryTint = Color(0xFF204B47),
-                                secondaryTint = Color(0xFF163331),
                                 cardColor = cardColor,
-                                borderColor = borderColor,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     tab = when {
@@ -402,10 +383,7 @@ fun LibraryScreen(
                                 coverUrls = artistCovers,
                                 primaryIcon = Icons.Rounded.Person,
                                 secondaryIcon = Icons.Rounded.MusicNote,
-                                primaryTint = Color(0xFF5A3924),
-                                secondaryTint = Color(0xFF3B2517),
                                 cardColor = cardColor,
-                                borderColor = borderColor,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     tab = when {
@@ -427,10 +405,7 @@ fun LibraryScreen(
                             coverUrls = recentCovers,
                             primaryIcon = Icons.Rounded.History,
                             secondaryIcon = Icons.Rounded.MusicNote,
-                            primaryTint = Color(0xFF29384D),
-                            secondaryTint = Color(0xFF1C2634),
                             cardColor = cardColor,
-                            borderColor = borderColor,
                             showPlayButton = recentTracks.isNotEmpty(),
                             onPlay = { onPlayAll(recentTracks, 0) },
                             onClick = { tab = if (history.isNotEmpty()) "History" else "Queue" },
@@ -446,10 +421,7 @@ fun LibraryScreen(
                             coverUrls = likedCovers,
                             primaryIcon = Icons.Rounded.Favorite,
                             secondaryIcon = Icons.Rounded.MusicNote,
-                            primaryTint = Color(0xFF632333),
-                            secondaryTint = Color(0xFF3D1520),
                             cardColor = cardColor,
-                            borderColor = borderColor,
                             showPlayButton = likes.isNotEmpty(),
                             onPlay = { onPlayAll(likes, 0) },
                             onClick = { tab = "Liked" },
@@ -459,7 +431,6 @@ fun LibraryScreen(
             }
 
             else -> {
-                // Sub-header count + Play All pill
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,7 +445,7 @@ fun LibraryScreen(
                     Text(
                         text = countLabel,
                         color = Color(0xFF8E8E93),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (tab != "Playlists" && filteredTracks.isNotEmpty()) {
@@ -490,12 +461,12 @@ fun LibraryScreen(
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                tint = Color(0xFF0A0A0A),
+                                tint = Color(0xFF000000),
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = "Play All",
-                                color = Color(0xFF0A0A0A),
+                                color = Color(0xFF000000),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -504,67 +475,64 @@ fun LibraryScreen(
                 }
 
                 if (tab == "Playlists") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = cardColor,
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardColor)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(wellColor)
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(wellColor)
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (newPlaylistName.isEmpty()) {
-                                    Text(
-                                        text = "New playlist name...",
-                                        color = Color(0xFF8E8E93),
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                BasicTextField(
-                                    value = newPlaylistName,
-                                    onValueChange = { newPlaylistName = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    cursorBrush = SolidColor(Color.White),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = { submitPlaylist() }),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            val canCreate = newPlaylistName.isNotBlank()
-                            Box(
-                                modifier = Modifier
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (canCreate) Color.White else wellColor)
-                                    .clickable(enabled = canCreate) { submitPlaylist() }
-                                    .padding(horizontal = 18.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            if (newPlaylistName.isEmpty()) {
                                 Text(
-                                    text = "Create",
-                                    color = if (canCreate) Color(0xFF0A0A0A) else Color(0xFF8E8E93),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    text = "New playlist name...",
+                                    color = Color(0xFF8E8E93),
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            BasicTextField(
+                                value = newPlaylistName,
+                                onValueChange = { newPlaylistName = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                cursorBrush = SolidColor(Color.White),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { submitPlaylist() }),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        val canCreate = newPlaylistName.isNotBlank()
+                        Box(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (canCreate) Color.White else wellColor)
+                                .clickable(enabled = canCreate) { submitPlaylist() }
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Create",
+                                color = if (canCreate) Color(0xFF000000) else Color(0xFF8E8E93),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
 
@@ -578,20 +546,17 @@ fun LibraryScreen(
                                 "Create a playlist above to organize your favorite tracks."
                             },
                             cardColor = cardColor,
-                            borderColor = borderColor,
                             wellColor = wellColor,
                         )
                     } else {
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(bottom = 28.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             items(filteredPlaylists, key = { it.id }) { pl ->
                                 LibraryPlaylistRow(
                                     playlist = pl,
-                                    cardColor = cardColor,
-                                    borderColor = borderColor,
                                     wellColor = wellColor,
                                     onOpen = { onOpenPlaylist(pl) },
                                     onDelete = { onDeletePlaylist(pl) },
@@ -628,20 +593,17 @@ fun LibraryScreen(
                             title = title,
                             subtitle = subtitle,
                             cardColor = cardColor,
-                            borderColor = borderColor,
                             wellColor = wellColor,
                         )
                     } else {
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             contentPadding = PaddingValues(bottom = 28.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             itemsIndexed(filteredTracks, key = { idx, t -> "${tab}_${idx}_${t.id}" }) { idx, track ->
                                 LibraryTrackRow(
                                     track = track,
-                                    cardColor = cardColor,
-                                    borderColor = borderColor,
                                     wellColor = wellColor,
                                     onClick = { onPlayAll(filteredTracks, idx) },
                                 )
@@ -661,61 +623,56 @@ private fun BentoCounterCard(
     coverUrls: List<String>,
     primaryIcon: ImageVector,
     secondaryIcon: ImageVector,
-    primaryTint: Color,
-    secondaryTint: Color,
     cardColor: Color,
-    borderColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
-            .height(128.dp)
+            .height(126.dp)
             .clip(shape)
             .background(cardColor)
-            .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick),
     ) {
-        // Two peeking tilted mini art/icon badges bottom-right
+        // Subtle understated peeking tilted tiles tucked bottom-right (no borders)
         BentoPeekBadge(
             coverUrl = coverUrls.getOrNull(1),
             icon = secondaryIcon,
-            tint = secondaryTint,
             sizeDp = 50,
-            rotation = -12f,
+            rotation = -11f,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = (-30).dp, y = 14.dp),
+                .offset(x = (-22).dp, y = 18.dp),
         )
         BentoPeekBadge(
             coverUrl = coverUrls.getOrNull(0),
             icon = primaryIcon,
-            tint = primaryTint,
-            sizeDp = 58,
-            rotation = 9f,
+            sizeDp = 56,
+            rotation = 8f,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 8.dp, y = 12.dp),
+                .offset(x = 12.dp, y = 16.dp),
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = label,
-                color = Color(0xFF9E9E9E),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = count.toString(),
-                color = Color.White,
+                color = Color(0xFF8E8E93),
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-1).sp,
@@ -733,10 +690,7 @@ private fun BentoWideCard(
     coverUrls: List<String>,
     primaryIcon: ImageVector,
     secondaryIcon: ImageVector,
-    primaryTint: Color,
-    secondaryTint: Color,
     cardColor: Color,
-    borderColor: Color,
     showPlayButton: Boolean,
     onPlay: () -> Unit,
     onClick: () -> Unit,
@@ -748,28 +702,25 @@ private fun BentoWideCard(
             .height(114.dp)
             .clip(shape)
             .background(cardColor)
-            .border(1.dp, borderColor, shape)
             .clickable(onClick = onClick),
     ) {
         BentoPeekBadge(
             coverUrl = coverUrls.getOrNull(1),
             icon = secondaryIcon,
-            tint = secondaryTint,
-            sizeDp = 56,
-            rotation = -11f,
+            sizeDp = 58,
+            rotation = -10f,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = (-38).dp, y = 14.dp),
+                .offset(x = (-34).dp, y = 18.dp),
         )
         BentoPeekBadge(
             coverUrl = coverUrls.getOrNull(0),
             icon = primaryIcon,
-            tint = primaryTint,
             sizeDp = 64,
             rotation = 8f,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 6.dp, y = 12.dp),
+                .offset(x = 8.dp, y = 14.dp),
         )
 
         Row(
@@ -780,13 +731,14 @@ private fun BentoWideCard(
         ) {
             Column(
                 modifier = Modifier.weight(1f).padding(end = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
                     text = label,
-                    color = Color(0xFF9E9E9E),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                 )
                 Row(
@@ -795,7 +747,7 @@ private fun BentoWideCard(
                 ) {
                     Text(
                         text = count.toString(),
-                        color = Color.White,
+                        color = Color(0xFF8E8E93),
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-1).sp,
@@ -812,7 +764,7 @@ private fun BentoWideCard(
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = "Play $label",
-                                tint = Color(0xFF0A0A0A),
+                                tint = Color(0xFF000000),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -820,7 +772,7 @@ private fun BentoWideCard(
                 }
                 Text(
                     text = subtitle,
-                    color = Color(0xFF7D7D82),
+                    color = Color(0xFF8E8E93),
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -834,19 +786,23 @@ private fun BentoWideCard(
 private fun BentoPeekBadge(
     coverUrl: String?,
     icon: ImageVector,
-    tint: Color,
     sizeDp: Int,
     rotation: Float,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
             .size(sizeDp.dp)
             .graphicsLayer { rotationZ = rotation }
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = Color(0x88000000),
+                spotColor = Color(0x88000000),
+            )
             .clip(shape)
-            .background(tint)
-            .border(1.dp, Color(0x33FFFFFF), shape),
+            .background(Color(0xFF1D1D20)),
         contentAlignment = Alignment.Center,
     ) {
         if (!coverUrl.isNullOrBlank()) {
@@ -854,13 +810,14 @@ private fun BentoPeekBadge(
                 model = coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                alpha = 0.86f,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color(0xDDE5E5E5),
+                tint = Color(0x38FFFFFF),
                 modifier = Modifier.size((sizeDp * 0.44f).dp),
             )
         }
@@ -870,8 +827,6 @@ private fun BentoPeekBadge(
 @Composable
 private fun LibraryPlaylistRow(
     playlist: Playlist,
-    cardColor: Color,
-    borderColor: Color,
     wellColor: Color,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
@@ -879,11 +834,9 @@ private fun LibraryPlaylistRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardColor)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onOpen)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -917,7 +870,7 @@ private fun LibraryPlaylistRow(
             Text(
                 text = playlist.name,
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -925,7 +878,7 @@ private fun LibraryPlaylistRow(
             Text(
                 text = "${playlist.trackIds.size} ${if (playlist.trackIds.size == 1) "track" else "tracks"}",
                 color = Color(0xFF8E8E93),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
             )
         }
         Row(
@@ -960,19 +913,15 @@ private fun LibraryPlaylistRow(
 @Composable
 private fun LibraryTrackRow(
     track: Track,
-    cardColor: Color,
-    borderColor: Color,
     wellColor: Color,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardColor)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1006,7 +955,7 @@ private fun LibraryTrackRow(
             Text(
                 text = track.title,
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1017,7 +966,7 @@ private fun LibraryTrackRow(
                     track.album?.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
                 color = Color(0xFF8E8E93),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1055,46 +1004,42 @@ private fun LibraryEmptyState(
     title: String,
     subtitle: String,
     cardColor: Color,
-    borderColor: Color,
     wellColor: Color,
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cardColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(cardColor)
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(wellColor),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(wellColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = subtitle,
-                color = Color(0xFF8E8E93),
-                fontSize = 12.sp,
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
             )
         }
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = subtitle,
+            color = Color(0xFF8E8E93),
+            fontSize = 13.sp,
+        )
     }
 }
 
