@@ -258,12 +258,15 @@ impl AudioSink for CpalSink {
 
         std::thread::spawn(move || {
             use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-            let res = (|| -> Result<cpal::Stream, EngineError> {
+            let shared_consumer = Arc::new(Mutex::new(Some(consumer)));
+            let stream_needs_reopen = Arc::new(AtomicBool::new(false));
+            let build_stream = |shared_consumer: Arc<Mutex<Option<rtrb::Consumer<f32>>>>,
+                                stream_needs_reopen: Arc<AtomicBool>|
+             -> Result<cpal::Stream, EngineError> {
                 let host = cpal::default_host();
                 let device = host
                     .default_output_device()
                     .ok_or_else(|| EngineError::Output("no default output device".into()))?;
-                let shared_consumer = Arc::new(Mutex::new(Some(consumer)));
                 let candidates = [
                     cpal::BufferSize::Fixed(1024),
                     cpal::BufferSize::Fixed(2048),
@@ -281,8 +284,8 @@ impl AudioSink for CpalSink {
                     let mut spatial = SpatialEngine::new(sample_rate, channels);
                     let mut lab = AudioLabDsp::new(sample_rate, channels);
                     let mut master_limiter = MasterLimiter::new(sample_rate, channels);
-                    let mut local_consumer: Option<rtrb::Consumer<f32>> = None;
                     let consumer_slot = shared_consumer.clone();
+                    let err_flag = stream_needs_reopen.clone();
                     let paused_cb = paused.clone();
                     let flush_cb = seek_flush.clone();
                     let delivered_cb = delivered_samples.clone();
@@ -292,15 +295,11 @@ impl AudioSink for CpalSink {
                     match device.build_output_stream(
                         &config,
                         move |data: &mut [f32], _| {
-                            // Real-time safe callback after initial consumer handoff.
-                            if local_consumer.is_none() {
-                                if let Ok(mut guard) = consumer_slot.try_lock() {
-                                    local_consumer = guard.take();
-                                }
-                            }
                             if flush_cb.swap(false, Ordering::SeqCst) {
-                                if let Some(ref mut c) = local_consumer {
-                                    while c.pop().is_ok() {}
+                                if let Ok(mut guard) = consumer_slot.try_lock() {
+                                    if let Some(ref mut c) = *guard {
+                                        while c.pop().is_ok() {}
+                                    }
                                 }
                                 delivered_cb.store(0, Ordering::SeqCst);
                                 data.fill(0.0);
@@ -311,15 +310,19 @@ impl AudioSink for CpalSink {
                                 return;
                             }
                             let mut count = 0u64;
-                            if let Some(ref mut c) = local_consumer {
-                                for sample in data.iter_mut() {
-                                    match c.pop() {
-                                        Ok(v) => {
-                                            *sample = v;
-                                            count += 1;
+                            if let Ok(mut guard) = consumer_slot.try_lock() {
+                                if let Some(ref mut c) = *guard {
+                                    for sample in data.iter_mut() {
+                                        match c.pop() {
+                                            Ok(v) => {
+                                                *sample = v;
+                                                count += 1;
+                                            }
+                                            Err(_) => *sample = 0.0,
                                         }
-                                        Err(_) => *sample = 0.0,
                                     }
+                                } else {
+                                    data.fill(0.0);
                                 }
                             } else {
                                 data.fill(0.0);
@@ -346,7 +349,10 @@ impl AudioSink for CpalSink {
                             }
                             delivered_cb.fetch_add(count, Ordering::Relaxed);
                         },
-                        |err| tracing::error!(error = %err, "cpal output stream error"),
+                        move |err| {
+                            tracing::warn!(error = %err, "cpal stream error — scheduling auto-recovery");
+                            err_flag.store(true, Ordering::SeqCst);
+                        },
                         None,
                     ) {
                         Ok(s) => {
@@ -367,12 +373,35 @@ impl AudioSink for CpalSink {
                     .play()
                     .map_err(|e| EngineError::Output(e.to_string()))?;
                 Ok(stream)
-            })();
+            };
 
-            match res {
-                Ok(_stream) => {
+            match build_stream(shared_consumer.clone(), stream_needs_reopen.clone()) {
+                Ok(mut active_stream) => {
                     let _ = init_tx.send(Ok(()));
-                    let _ = stop_rx.recv();
+                    loop {
+                        match stop_rx.recv_timeout(Duration::from_millis(250)) {
+                            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                                if stream_needs_reopen.swap(false, Ordering::SeqCst) {
+                                    drop(active_stream);
+                                    std::thread::sleep(Duration::from_millis(120));
+                                    match build_stream(
+                                        shared_consumer.clone(),
+                                        stream_needs_reopen.clone(),
+                                    ) {
+                                        Ok(new_stream) => {
+                                            active_stream = new_stream;
+                                            tracing::info!("cpal output stream recovered cleanly");
+                                        }
+                                        Err(e) => {
+                                            tracing::warn!(error = %e, "cpal auto-recovery retry queued");
+                                            stream_needs_reopen.store(true, Ordering::SeqCst);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Err(e) => {
                     let _ = init_tx.send(Err(e));

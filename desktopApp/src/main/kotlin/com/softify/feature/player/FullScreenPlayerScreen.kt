@@ -1223,16 +1223,11 @@ private fun FrostedCircleButton(
 private fun formatCodecPill(stream: StreamInfo?): String? {
     if (stream == null) return null
     val codecUpper = stream.codec.trim().uppercase()
-    val bitrateKbps = (stream.bitrateBps / 1000).coerceAtLeast(0)
     return when {
         codecUpper.contains("FLAC") -> "FLAC"
-        codecUpper.contains("OPUS") -> "OPUS · 48.0 KHz"
-        codecUpper.contains("AAC") || codecUpper.contains("MP4A") -> {
-            if (bitrateKbps > 0) "${bitrateKbps}K AAC" else "AAC"
-        }
-        bitrateKbps > 0 && codecUpper.isNotEmpty() -> "${bitrateKbps}K $codecUpper"
-        codecUpper.isNotEmpty() -> codecUpper
-        bitrateKbps > 0 -> "${bitrateKbps}K"
+        codecUpper.contains("OPUS") -> "OPUS"
+        codecUpper.contains("AAC") || codecUpper.contains("MP4A") -> "AAC"
+        codecUpper.isNotEmpty() -> codecUpper.take(6)
         else -> null
     }
 }

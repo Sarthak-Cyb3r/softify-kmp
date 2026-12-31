@@ -899,8 +899,6 @@ private fun SearchTrackRow(
 
     val sourceTag = when {
         track.id.startsWith("mono_") -> "FLAC"
-        track.id.startsWith("saavn_") -> "SAAVN"
-        track.isYoutube -> "YTM"
         else -> null
     }
 

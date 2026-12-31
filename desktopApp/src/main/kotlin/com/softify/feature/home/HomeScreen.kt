@@ -1,5 +1,8 @@
 package com.softify.feature.home
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -611,10 +614,18 @@ private fun RecentlyPlayedCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (hovered) 1.03f else 1.0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+    )
 
     Column(
         modifier = Modifier
             .width(168.dp)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .clip(RoundedCornerShape(12.dp))
             .hoverable(interaction)
             .clickable(onClick = onClick)

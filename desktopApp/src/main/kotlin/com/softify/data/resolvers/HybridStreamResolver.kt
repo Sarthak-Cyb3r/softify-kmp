@@ -19,7 +19,7 @@ class HybridStreamResolver(
             cache[track.id]?.takeUnless { it.isExpired }?.let { return it }
         }
         val info = monochrome.resolve(track)
-            ?: (if (!track.isYoutube) saavn.resolve(track) else null)
+            ?: saavn.resolve(track)
             ?: ytMusic.resolveStream(track)
         if (info != null) cache[track.id] = info
         return info

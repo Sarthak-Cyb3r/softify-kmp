@@ -46,10 +46,12 @@ class SaavnResolver(
                 ?.joinToString(", ").orEmpty()
             val enc = mi["encrypted_media_url"]?.jsonPrimitive?.content ?: continue
             val score = scoreMatch(track, title, artists, durMs, album)
-            if (score >= bestScore) {
-                bestScore = score
+            val is320 = mi["320kbps"]?.jsonPrimitive?.content == "true"
+            val betterQualityTie = bestEnc != null && is320 && !best320 && score >= (bestScore - 0.04f).coerceAtLeast(0.60f)
+            if (score >= bestScore || betterQualityTie) {
+                bestScore = maxOf(bestScore, score)
                 bestEnc = enc
-                best320 = mi["320kbps"]?.jsonPrimitive?.content == "true"
+                best320 = is320
             }
         }
         val encUrl = bestEnc ?: return@runCatching null

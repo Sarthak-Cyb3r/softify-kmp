@@ -1,5 +1,10 @@
 package com.softify.feature.shell
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -94,14 +100,12 @@ fun DesktopPlayerBar(
     val dur = state.durationMs.coerceAtLeast(1L)
     val frac = (state.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
     val liked = track != null && track.id in state.likedIds
-    val bitrateKbps = (state.activeStream?.bitrateBps ?: 0) / 1000
     val codecLabel = state.activeStream?.codec?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
     val codecBadge = when {
         codecLabel != null && codecLabel.contains("FLAC") -> "FLAC"
         codecLabel != null && codecLabel.contains("OPUS") -> "OPUS"
-        codecLabel != null && bitrateKbps > 0 -> "${bitrateKbps}K $codecLabel"
-        codecLabel != null -> codecLabel
-        bitrateKbps > 0 -> "${bitrateKbps}K"
+        codecLabel != null && (codecLabel.contains("AAC") || codecLabel.contains("MP4A")) -> "AAC"
+        codecLabel != null -> codecLabel.take(6)
         else -> null
     }
     var lastNonZeroVolume by remember { mutableFloatStateOf(0.8f) }
@@ -259,9 +263,17 @@ fun DesktopPlayerBar(
 
                     val playInteraction = remember { MutableInteractionSource() }
                     val playHovered by playInteraction.collectIsHoveredAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (playHovered) 1.08f else 1.0f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioMediumBouncy),
+                    )
                     Box(
                         modifier = Modifier
                             .size(38.dp)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
                             .clip(CircleShape)
                             .background(if (playHovered) Color.White else tokens.textPrimary)
                             .hoverable(playInteraction)

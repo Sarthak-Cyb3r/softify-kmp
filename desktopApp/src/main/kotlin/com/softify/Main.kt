@@ -1,5 +1,11 @@
 package com.softify
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -373,6 +379,19 @@ fun main() = application {
                             val activePlaylist = openPlaylist
                             val activeArtist = openArtist
                             val activeAlbum = openAlbum
+                            val navKey: String = when {
+                                activePlaylist != null -> "pl_${activePlaylist.id}"
+                                activeArtist != null -> "ar_$activeArtist"
+                                activeAlbum != null -> "al_${activeAlbum.first}_${activeAlbum.second}"
+                                else -> "dest_${dest.name}"
+                            }
+                            AnimatedContent(
+                                targetState = navKey,
+                                transitionSpec = {
+                                    (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 40 }) togetherWith fadeOut(tween(120))
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            ) { _ ->
                             when {
                                 activePlaylist != null -> PlaylistDetailScreen(
                                     playlist = activePlaylist,
@@ -495,6 +514,7 @@ fun main() = application {
                                     onCheckUpdates = updater::checkLatest,
                                     onOpenWrapped = { showWrapped = true },
                                 )
+                            }
                             }
                         }
                     }
