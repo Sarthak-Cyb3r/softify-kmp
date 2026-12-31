@@ -802,7 +802,7 @@ private fun AudioFxPage(
                                             .size(18.dp)
                                             .clip(CircleShape)
                                             .clickable {
-                                                onConfigChange(config.copy(eightDSpeedHz = EightDPreset.MEDIUM.speedHz))
+                                                onConfigChange(config.copy(eightDSpeedHz = EightDPreset.BALANCED.speedHz))
                                             },
                                     )
                                     WhitePillToggle(
