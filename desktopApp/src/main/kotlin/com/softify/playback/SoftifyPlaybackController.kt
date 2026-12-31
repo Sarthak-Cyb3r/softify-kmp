@@ -49,6 +49,8 @@ class SoftifyPlaybackController(
     private val lyricsProvider: CompositeLyricsProvider,
     private val autoplay: AutoplayCoordinator,
     private val db: SoftifyDatabase,
+    private val onTrackSkipped: (Track) -> Unit = {},
+    private val onTrackCompleted: (Track) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val queueManager = QueueManager()
@@ -255,6 +257,12 @@ class SoftifyPlaybackController(
     fun skipNext() {
         scope.launch {
             advanceMutex.withLock {
+                val skipped = queueManager.currentTrack
+                val pos = _state.value.positionMs
+                val dur = _state.value.durationMs
+                if (skipped != null && (pos < 30_000L || (dur > 0L && pos * 4 < dur))) {
+                    onTrackSkipped(skipped)
+                }
                 val next = queueManager.advanceNext()
                 if (next != null) {
                     syncQueue()
@@ -290,6 +298,7 @@ class SoftifyPlaybackController(
     private fun onNaturalTrackAdvance() {
         scope.launch {
             advanceMutex.withLock {
+                queueManager.currentTrack?.let(onTrackCompleted)
                 val next = queueManager.advanceNext()
                 if (next != null) {
                     syncQueue()

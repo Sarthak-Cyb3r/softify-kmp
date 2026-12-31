@@ -86,17 +86,23 @@ fun HomeScreen(
     onOpenWrapped: () -> Unit = {},
     onTrackMenu: (Track) -> Unit = {},
     onOpenArtist: (String) -> Unit = {},
+    recommendedTracks: List<Track> = emptyList(),
+    isLoadingRecommendations: Boolean = false,
 ) {
     val uniqueRecent = remember(recentTracks) { recentTracks.distinctBy { it.id } }
-    val heroTrack = uniqueRecent.firstOrNull()
+    val heroTrack = if (selectedMood != "All" && recommendedTracks.isNotEmpty()) {
+        recommendedTracks.first()
+    } else {
+        uniqueRecent.firstOrNull() ?: recommendedTracks.firstOrNull()
+    }
 
-    val recommendedColumns = remember(uniqueRecent) {
-        if (uniqueRecent.isEmpty()) {
-            emptyList()
-        } else {
-            val base = if (uniqueRecent.size > 3) uniqueRecent.drop(1) + uniqueRecent.first() else uniqueRecent
-            base.take(18).chunked(3)
+    val recommendedColumns = remember(uniqueRecent, recommendedTracks) {
+        val source = when {
+            recommendedTracks.isNotEmpty() -> recommendedTracks.distinctBy { it.id }
+            uniqueRecent.size > 3 -> uniqueRecent.drop(1) + uniqueRecent.first()
+            else -> uniqueRecent
         }
+        source.take(18).chunked(3)
     }
 
     val artistClusters = remember(uniqueRecent) {
@@ -171,14 +177,18 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "FOR YOU",
+                            text = if (selectedMood != "All") "FOR YOU · ${selectedMood.uppercase()}" else "FOR YOU",
                             color = MochyTextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.2.sp,
                         )
                         Text(
-                            text = "Recommended for you",
+                            text = when {
+                                isLoadingRecommendations -> "Refreshing recommendations..."
+                                selectedMood != "All" -> "$selectedMood picks"
+                                else -> "Recommended for you"
+                            },
                             color = MochyTextPrimary,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,

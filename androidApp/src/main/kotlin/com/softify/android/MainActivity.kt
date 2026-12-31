@@ -38,11 +38,19 @@ import com.softify.data.lyrics.NetEaseProvider
 import com.softify.data.lyrics.SaavnLyricsProvider
 import com.softify.data.lyrics.SimpMusicProvider
 import com.softify.data.lyrics.UnisonProvider
+import com.softify.data.recommend.RecommendationEngine
+import com.softify.data.recommend.SessionFeedbackTracker
+import com.softify.data.recommend.YtMusicRadioProvider
 import com.softify.data.resolvers.HybridStreamResolver
 import com.softify.data.resolvers.MonochromeResolver
 import com.softify.data.resolvers.MonochromeServerProbe
 import com.softify.data.resolvers.SaavnResolver
 import com.softify.data.resolvers.YtMusicResolver
+import com.softify.data.search.CompositeSearchEngine
+import com.softify.data.search.MonochromeSearchProvider
+import com.softify.data.search.SaavnSearchProvider
+import com.softify.data.search.SearchHistoryStore
+import com.softify.data.search.YtMusicSearchProvider
 import com.softify.data.updater.GitHubReleaseUpdater
 import com.softify.feature.album.AlbumDetailScreen
 import com.softify.feature.artist.ArtistDetailScreen
@@ -105,6 +113,28 @@ class MainActivity : ComponentActivity() {
             val saavn = remember { SaavnResolver(http, scoreMatch) }
             val monochrome = remember { MonochromeResolver(http) { db.listMonochromeServers() } }
             val resolver = remember { HybridStreamResolver(monochrome, saavn, ytMusic) }
+            val ytSearch = remember { YtMusicSearchProvider(http) }
+            val saavnSearch = remember { SaavnSearchProvider(http) }
+            val monoSearch = remember { MonochromeSearchProvider(http) { db.listMonochromeServers() } }
+            val ytRadio = remember { YtMusicRadioProvider(http) }
+            val searchEngine = remember {
+                CompositeSearchEngine(
+                    ytSearch = ytSearch::searchTracks,
+                    saavnSearch = saavnSearch::searchTracks,
+                    monochromeSearch = monoSearch::searchTracks,
+                    ytSuggest = ytSearch::suggest,
+                    scoreMatch = scoreMatch,
+                )
+            }
+            val feedback = remember { SessionFeedbackTracker() }
+            val recommendationEngine = remember {
+                RecommendationEngine(
+                    fetchYtRadio = ytRadio::fetchUpNext,
+                    fetchSaavnRadio = saavnSearch::recommendations,
+                    searchCatalog = { q, lim -> searchEngine.search(q, lim).results },
+                    feedback = feedback,
+                )
+            }
             val lrcLib = remember { LrcLibProvider(http) }
             val simpMusic = remember { SimpMusicProvider(http, lrcLib) }
             val unison = remember { UnisonProvider(http, lrcLib) }
@@ -131,12 +161,27 @@ class MainActivity : ComponentActivity() {
             }
             val autoplay = remember {
                 AutoplayCoordinator(
-                    fetchRelated = { seed -> ytMusic.search("${seed.artist} mix", limit = 12) },
-                    fetchArtistFallback = { seed -> ytMusic.search(seed.artist, limit = 12) },
+                    fetchRelated = { seed ->
+                        recommendationEngine.generateUpNext(
+                            seed = seed,
+                            history = db.listHistory(30),
+                            likes = db.listLikes(),
+                            desiredCount = 15,
+                        )
+                    },
+                    fetchArtistFallback = { seed -> searchEngine.search(seed.artist, limit = 12).results },
                 )
             }
             val controller = remember {
-                SoftifyPlaybackController(engine, resolver, lyricsProvider, autoplay, db).also {
+                SoftifyPlaybackController(
+                    engine = engine,
+                    resolver = resolver,
+                    lyricsProvider = lyricsProvider,
+                    autoplay = autoplay,
+                    db = db,
+                    onTrackSkipped = feedback::recordSkip,
+                    onTrackCompleted = feedback::recordCompletion,
+                ).also {
                     SoftifyAndroidApp.controller = it
                 }
             }
@@ -148,7 +193,13 @@ class MainActivity : ComponentActivity() {
             var auroraGlass by remember { mutableStateOf(db.getSetting("aurora_glass") == "true") }
             var selectedMood by remember { mutableStateOf("All") }
             var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
+            var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+            var recentQueries by remember {
+                mutableStateOf(SearchHistoryStore.decode(db.getSetting(SearchHistoryStore.SETTINGS_KEY)))
+            }
             var isSearching by remember { mutableStateOf(false) }
+            var homeRecommendations by remember { mutableStateOf<List<Track>>(emptyList()) }
+            var isLoadingRecs by remember { mutableStateOf(false) }
             var monochromeServers by remember { mutableStateOf(db.listMonochromeServers()) }
             var likes by remember { mutableStateOf(db.listLikes()) }
             var history by remember { mutableStateOf(db.listHistory()) }
@@ -171,6 +222,16 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.currentTrack, state.likedIds) {
                 likes = db.listLikes()
                 history = db.listHistory()
+            }
+            LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size) {
+                isLoadingRecs = true
+                homeRecommendations = recommendationEngine.generateHomeFeed(
+                    mood = selectedMood,
+                    history = history,
+                    likes = likes,
+                    desiredCount = 18,
+                )
+                isLoadingRecs = false
             }
 
             SoftifyTheme(auroraGlass = auroraGlass) {
@@ -303,15 +364,7 @@ class MainActivity : ComponentActivity() {
                                     recentTracks = history,
                                     selectedMood = selectedMood,
                                     onSelectMood = { mood ->
-                                        selectedMood = mood
-                                        if (mood != "All") {
-                                            tab = MobileTab.SEARCH
-                                            scope.launch {
-                                                isSearching = true
-                                                searchResults = ytMusic.search("$mood music")
-                                                isSearching = false
-                                            }
-                                        }
+                                        selectedMood = if (selectedMood == mood) "All" else mood
                                     },
                                     onPlayTrack = controller::playSingle,
                                     onOpenAudioLab = { tab = MobileTab.AUDIO_LAB },
@@ -319,16 +372,34 @@ class MainActivity : ComponentActivity() {
                                     onTrackMenu = { menuTrack = it },
                                     onOpenArtist = { artist ->
                                         openArtist = artist
-                                        scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                                        scope.launch { artistTracks = searchEngine.search(artist, limit = 20).results }
                                     },
+                                    recommendedTracks = homeRecommendations,
+                                    isLoadingRecommendations = isLoadingRecs,
                                 )
                                 tab == MobileTab.SEARCH -> SearchScreen(
                                     results = searchResults,
                                     isSearching = isSearching,
+                                    suggestions = searchSuggestions,
+                                    recentQueries = recentQueries,
+                                    onQueryChange = { q ->
+                                        if (q.length < 2) {
+                                            searchSuggestions = emptyList()
+                                        } else {
+                                            scope.launch { searchSuggestions = searchEngine.suggest(q, limit = 6) }
+                                        }
+                                    },
+                                    onClearHistory = {
+                                        recentQueries = emptyList()
+                                        db.setSetting(SearchHistoryStore.SETTINGS_KEY, SearchHistoryStore.encode(emptyList()))
+                                    },
                                     onSearch = { q ->
+                                        val updatedHistory = SearchHistoryStore.record(recentQueries, q)
+                                        recentQueries = updatedHistory
+                                        db.setSetting(SearchHistoryStore.SETTINGS_KEY, SearchHistoryStore.encode(updatedHistory))
                                         scope.launch {
                                             isSearching = true
-                                            searchResults = ytMusic.search(q)
+                                            searchResults = searchEngine.search(q, limit = 30).results
                                             isSearching = false
                                         }
                                     },

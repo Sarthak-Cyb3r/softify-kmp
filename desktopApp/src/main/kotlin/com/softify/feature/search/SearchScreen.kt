@@ -57,10 +57,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.LazyRow
+import com.softify.data.search.CompositeSearchEngine
+import com.softify.data.search.SearchSourceFilter
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,6 +168,10 @@ fun SearchScreen(
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: ((Track) -> Unit)? = null,
     onTrackMenu: (Track) -> Unit = {},
+    suggestions: List<String> = emptyList(),
+    recentQueries: List<String> = emptyList(),
+    onQueryChange: (String) -> Unit = {},
+    onClearHistory: () -> Unit = {},
 ) {
     val tokens = SoftifyTokens.current
     val canvasColor = if (tokens.isGlass) tokens.background else Color(0xFF000000)
@@ -173,17 +182,34 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var hasSearched by remember { mutableStateOf(false) }
     var clearedLocally by remember { mutableStateOf(false) }
+    var sourceFilter by remember { mutableStateOf(SearchSourceFilter.ALL) }
+    var showSuggestions by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query) {
+        val trimmed = query.trim()
+        if (trimmed.length >= 2) {
+            delay(250L)
+            onQueryChange(trimmed)
+        } else {
+            onQueryChange("")
+        }
+    }
 
     fun submitSearch(raw: String) {
         val trimmed = raw.trim()
         if (trimmed.isNotEmpty()) {
             hasSearched = true
             clearedLocally = false
+            showSuggestions = false
+            sourceFilter = SearchSourceFilter.ALL
             onSearch(trimmed)
         }
     }
 
-    val showingResults = results.isNotEmpty() && !(clearedLocally && query.isEmpty())
+    val filteredResults = remember(results, sourceFilter) {
+        CompositeSearchEngine.filterBySource(results, sourceFilter)
+    }
+    val showingResults = results.isNotEmpty() && !(clearedLocally && query.isEmpty()) && !showSuggestions
 
     Column(
         modifier = Modifier
@@ -234,7 +260,12 @@ fun SearchScreen(
                     value = query,
                     onValueChange = {
                         query = it
-                        if (it.isNotEmpty()) clearedLocally = false
+                        if (it.isNotEmpty()) {
+                            clearedLocally = false
+                            showSuggestions = true
+                        } else {
+                            showSuggestions = false
+                        }
                     },
                     singleLine = true,
                     textStyle = TextStyle(
@@ -258,6 +289,9 @@ fun SearchScreen(
                             query = ""
                             hasSearched = false
                             clearedLocally = true
+                            showSuggestions = false
+                            sourceFilter = SearchSourceFilter.ALL
+                            onQueryChange("")
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -292,6 +326,46 @@ fun SearchScreen(
                             color = Color(0xFF000000),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showSuggestions && suggestions.isNotEmpty() && query.trim().length >= 2) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(surfaceColor)
+                    .padding(vertical = 6.dp),
+            ) {
+                suggestions.take(6).forEach { suggestion ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                query = suggestion
+                                submitSearch(suggestion)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = Color(0xFF8E8E93),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = suggestion,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -333,13 +407,44 @@ fun SearchScreen(
             }
 
             showingResults -> {
+                val availableFilters = remember(results) {
+                    SearchSourceFilter.entries.filter { filter ->
+                        filter == SearchSourceFilter.ALL || CompositeSearchEngine.filterBySource(results, filter).isNotEmpty()
+                    }
+                }
+                if (availableFilters.size > 2) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(availableFilters, key = { it.name }) { filter ->
+                            val selected = filter == sourceFilter
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (selected) Color.White else pillColor)
+                                    .clickable { sourceFilter = filter }
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = filter.label,
+                                    color = if (selected) Color.Black else Color(0xFFE5E5EA),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${results.size} ${if (results.size == 1) "result" else "results"}",
+                        text = "${filteredResults.size} ${if (filteredResults.size == 1) "result" else "results"}",
                         color = Color(0xFF8E8E93),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -363,7 +468,7 @@ fun SearchScreen(
                     contentPadding = PaddingValues(bottom = 28.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    itemsIndexed(results, key = { idx, t -> "${idx}_${t.id}" }) { _, track ->
+                    itemsIndexed(filteredResults, key = { idx, t -> "${idx}_${t.id}" }) { _, track ->
                         SearchTrackRow(
                             track = track,
                             wellColor = surfaceColor,
@@ -411,6 +516,62 @@ fun SearchScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                        }
+                    }
+
+                    if (recentQueries.isNotEmpty()) {
+                        item(key = "recent_queries") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Recent searches",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "Clear",
+                                        color = Color(0xFF8E8E93),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onClearHistory)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(recentQueries.take(10), key = { "hist_$it" }) { past ->
+                                        Box(
+                                            modifier = Modifier
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(pillColor)
+                                                .clickable {
+                                                    query = past
+                                                    submitSearch(past)
+                                                }
+                                                .padding(horizontal = 14.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = past,
+                                                color = Color(0xFFE5E5EA),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -642,8 +803,18 @@ private fun SearchTrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val sourceTag = when {
+                track.id.startsWith("mono_") -> "FLAC"
+                track.id.startsWith("saavn_") -> "SAAVN"
+                track.isYoutube -> "YTM"
+                else -> null
+            }
             Text(
-                text = listOfNotNull(track.artist, track.album?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                text = listOfNotNull(
+                    track.artist,
+                    track.album?.takeIf { it.isNotBlank() },
+                    sourceTag,
+                ).joinToString(" · "),
                 color = Color(0xFF8E8E93),
                 fontSize = 13.sp,
                 maxLines = 1,
