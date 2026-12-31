@@ -1,6 +1,8 @@
 package com.softify.feature.library
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -52,9 +54,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -69,11 +79,11 @@ import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.Playlist
 import com.softify.core.model.Track
 
-private val StudioCanvas = Color(0xFF09090B)
-private val StudioCard = Color(0xFF141418)
-private val StudioElevated = Color(0xFF1D1D24)
-private val StudioPill = Color(0xFF202028)
-private val StudioTextPrimary = Color(0xFFF5F5F7)
+private val StudioCanvas = Color(0xFF000000)
+private val StudioCard = Color(0xFF111114)
+private val StudioElevated = Color(0xFF1A1A1F)
+private val StudioPill = Color(0xFF1B1B20)
+private val StudioTextPrimary = Color(0xFFF7F7FA)
 private val StudioTextSecondary = Color(0xFF9A9AA3)
 private val StudioTextMuted = Color(0xFF63636D)
 
@@ -110,6 +120,8 @@ fun LibraryScreen(
     var libraryQuery by remember { mutableStateOf("") }
     var newPlaylistName by remember { mutableStateOf("") }
     var showCreateBar by remember { mutableStateOf(false) }
+    var showImportBanner by remember { mutableStateOf(true) }
+    var selectedImportService by remember { mutableStateOf<String?>(null) }
 
     val allTracks = remember(likes, history, queue) {
         (likes + history + queue).distinctBy { it.id }
@@ -391,8 +403,21 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(top = 2.dp, bottom = 32.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    // One sleek horizontal 4-column stat strip on desktop (2x2 below 640dp)
+                    // Mochy "Import your music here!" service icon strip + minimal KPI stat tiles
                     if (normalizedQuery.isEmpty()) {
+                        if (showImportBanner) {
+                            item(key = "import_banner") {
+                                ImportMusicBanner(
+                                    cardColor = cardColor,
+                                    selectedService = selectedImportService,
+                                    onServiceClick = { service ->
+                                        selectedImportService = if (selectedImportService == service) null else service
+                                    },
+                                    onDismiss = { showImportBanner = false },
+                                )
+                            }
+                        }
+
                         item(key = "stat_strip") {
                             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                                 if (maxWidth >= 640.dp) {
@@ -714,6 +739,222 @@ private fun LibrarySearchPill(
 }
 
 @Composable
+private fun ImportMusicBanner(
+    cardColor: Color,
+    selectedService: String?,
+    onServiceClick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val services = listOf("Spotify", "Apple Music", "Tidal", "YouTube Music")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(cardColor)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1E1E24))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Dismiss import banner",
+                tint = StudioTextSecondary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                services.forEach { name ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val hovered by interaction.collectIsHoveredAsState()
+                    val scale = if (hovered || selectedService == name) 1.05f else 1f
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .hoverable(interaction)
+                            .clickable { onServiceClick(name) },
+                    ) {
+                        when (name) {
+                            "Spotify" -> SpotifySquircle()
+                            "Apple Music" -> AppleMusicSquircle()
+                            "Tidal" -> TidalSquircle()
+                            else -> YouTubeMusicSquircle()
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = "Import your music here!",
+                    color = StudioTextPrimary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                )
+                Text(
+                    text = if (selectedService != null) {
+                        "$selectedService playlist importer is coming soon"
+                    } else {
+                        "Bring playlists from Spotify, Apple Music, Tidal & YouTube Music"
+                    },
+                    color = StudioTextSecondary,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifySquircle() {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1DB954)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(30.dp)) {
+            val w = size.width
+            val h = size.height
+            drawArc(
+                color = Color(0xFF000000),
+                startAngle = 212f,
+                sweepAngle = 116f,
+                useCenter = false,
+                topLeft = Offset(w * 0.04f, h * 0.16f),
+                size = Size(w * 0.92f, h * 0.62f),
+                style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = Color(0xFF000000),
+                startAngle = 216f,
+                sweepAngle = 108f,
+                useCenter = false,
+                topLeft = Offset(w * 0.12f, h * 0.38f),
+                size = Size(w * 0.76f, h * 0.50f),
+                style = Stroke(width = 2.7.dp.toPx(), cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = Color(0xFF000000),
+                startAngle = 220f,
+                sweepAngle = 100f,
+                useCenter = false,
+                topLeft = Offset(w * 0.19f, h * 0.59f),
+                size = Size(w * 0.62f, h * 0.40f),
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleMusicSquircle() {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFFFC5C65), Color(0xFFFA233B)),
+                ),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.MusicNote,
+            contentDescription = "Apple Music",
+            tint = Color.White,
+            modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun TidalSquircle() {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF000000))
+            .border(1.dp, Color(0xFF232329), RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(30.dp)) {
+            val side = size.width * 0.24f
+            val cx = size.width / 2f
+            val cy = size.height * 0.40f
+            val centers = listOf(
+                Offset(cx - side * 1.48f, cy),
+                Offset(cx, cy),
+                Offset(cx + side * 1.48f, cy),
+                Offset(cx, cy + side * 1.48f),
+            )
+            centers.forEach { center ->
+                rotate(degrees = 45f, pivot = center) {
+                    drawRect(
+                        color = Color(0xFFEAEAEF),
+                        topLeft = Offset(center.x - side / 2f, center.y - side / 2f),
+                        size = Size(side, side),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeMusicSquircle() {
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFFFF0033)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(30.dp)) {
+            val strokeW = 2.dp.toPx()
+            drawCircle(
+                color = Color.White,
+                radius = size.minDimension * 0.44f,
+                style = Stroke(width = strokeW),
+            )
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = size.minDimension * 0.20f
+            val triangle = Path().apply {
+                moveTo(cx - r * 0.55f, cy - r)
+                lineTo(cx + r * 0.95f, cy)
+                lineTo(cx - r * 0.55f, cy + r)
+                close()
+            }
+            drawPath(path = triangle, color = Color.White)
+        }
+    }
+}
+
+@Composable
 private fun LibraryStatCard(
     spec: LibraryStatSpec,
     cardColor: Color,
@@ -726,66 +967,45 @@ private fun LibraryStatCard(
 
     Box(
         modifier = modifier
-            .height(96.dp)
+            .height(106.dp)
             .clip(RoundedCornerShape(18.dp))
+            .clipToBounds()
             .background(if (hovered) hoverColor else cardColor)
             .hoverable(interaction)
             .clickable(onClick = onClick),
     ) {
-        // Clean inset rounded cover thumbnail (no hard edge clipping)
-        val thumbShape = RoundedCornerShape(12.dp)
-        Box(
+        // Subtle faint low-opacity watermark icon tucked in bottom-right (matches Mochy KPI tiles)
+        Icon(
+            imageVector = spec.icon,
+            contentDescription = null,
+            tint = Color(0x0EFFFFFF),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 14.dp)
-                .size(48.dp)
-                .shadow(
-                    elevation = 6.dp,
-                    shape = thumbShape,
-                    ambientColor = Color(0x70000000),
-                    spotColor = Color(0x70000000),
-                )
-                .clip(thumbShape)
-                .background(Color(0xFF202028)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!spec.coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = spec.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = spec.icon,
-                    contentDescription = null,
-                    tint = Color(0x66FFFFFF),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
+                .offset(x = 10.dp, y = 12.dp)
+                .size(62.dp)
+                .graphicsLayer { rotationZ = -10f },
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 15.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = spec.label,
-                color = StudioTextSecondary,
-                fontSize = 13.sp,
+                color = StudioTextPrimary,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = spec.count.toString(),
-                color = StudioTextPrimary,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.8).sp,
+                color = if (spec.count == 0) Color(0xFF8B8B94) else StudioTextPrimary,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-1.1).sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
             )

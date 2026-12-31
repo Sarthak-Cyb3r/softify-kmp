@@ -124,7 +124,7 @@ fun main(args: Array<String>) {
         content: @Composable () -> Unit,
     ): @Composable () -> Unit = {
         SoftifyTheme(auroraGlass = false) {
-            Column(Modifier.fillMaxSize().background(Color(0xFF09090B))) {
+            Column(Modifier.fillMaxSize().background(Color(0xFF000000))) {
                 Row(Modifier.weight(1f)) {
                     DesktopSidebar(
                         selected = dest,
@@ -167,6 +167,7 @@ fun main(args: Array<String>) {
             onPlayTrack = {},
             onAddToQueue = {},
             recentQueries = listOf("Atif Aslam", "Kesariya", "Jeena Jeena", "Blinding Lights"),
+            artworkUrls = listOf(c1, c2, c3, c4, c5, c6),
         )
     })
 

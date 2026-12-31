@@ -46,11 +46,11 @@ import androidx.compose.ui.unit.sp
 import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.Playlist
 
-private val SidebarRailBg = Color(0xFF0C0C0F)
-private val SidebarActivePill = Color(0xFF1C1C23)
-private val SidebarHoverPill = Color(0xFF141418)
-private val SidebarAddBg = Color(0xFF17171D)
-private val SidebarAddHoverBg = Color(0xFF22222A)
+private val SidebarRailBg = Color(0xFF000000)
+private val SidebarActivePill = Color(0xFF1C1C21)
+private val SidebarHoverPill = Color(0xFF111114)
+private val SidebarAddBg = Color(0xFF16161B)
+private val SidebarAddHoverBg = Color(0xFF232329)
 
 enum class AppDestination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
@@ -71,7 +71,7 @@ fun DesktopSidebar(
     modifier: Modifier = Modifier,
 ) {
     val tokens = SoftifyTokens.current
-    val railColor = if (tokens.isGlass) tokens.glass else SidebarRailBg
+    val railColor = if (tokens.isGlass) Color(0xE6000000) else SidebarRailBg
 
     Column(
         modifier = modifier
@@ -130,29 +130,21 @@ fun DesktopSidebar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(bg)
                         .hoverable(interaction)
                         .clickable { onSelect(dest) }
-                        .padding(start = 6.dp, end = 12.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) tokens.textPrimary else Color.Transparent),
-                    )
-                    Spacer(Modifier.width(9.dp))
                     Icon(
                         imageVector = dest.icon,
                         contentDescription = dest.label,
                         tint = contentTint,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(19.dp),
                     )
-                    Spacer(Modifier.width(11.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = dest.label,
                         color = contentTint,

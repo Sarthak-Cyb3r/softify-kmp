@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,10 +22,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,19 +68,25 @@ import com.softify.data.updater.ReleaseUpdate
 import kotlinx.coroutines.launch
 
 private const val APP_VERSION = "5.1.0-kmp"
+private const val BUILD_DATE = "12/31/26"
 
-// Softify Studio Dark — obsidian borderless tonal palette
-private val DotMatrixBg = Color(0xFF0D0D10)
-private val DotColor = Color(0xFF1C1C22)
-private val SheetBg = Color(0xFF09090B)
-private val CardBg = Color(0xFF141418)
-private val ElevatedBg = Color(0xFF1D1D24)
-private val PillBg = Color(0xFF22222A)
-private val TicketBg = Color(0xFF16161C)
-private val TicketStripBg = Color(0xFF202028)
+// Pure OLED Mochy-matched palette
+private val DotMatrixBg = Color(0xFF000000)
+private val DotColor = Color(0xFF151518)
+private val WatermarkColor = Color(0xFF0E0E11)
+private val SheetBg = Color(0xFF08080A)
+private val CardBg = Color(0xFF141417)
+private val ElevatedBg = Color(0xFF1C1C21)
+private val PillBg = Color(0xFF222228)
+private val TicketBg = Color(0xFF161618)
+private val TicketStripBg = Color(0xFF222226)
+private val AvatarBg = Color(0xFFDADAE0)
 private val TextPrimary = Color(0xFFF5F5F7)
 private val TextSecondary = Color(0xFF9A9AA3)
 private val TextMuted = Color(0xFF63636D)
+private val ToggleTrackOn = Color(0xFF5C5C66)
+private val ToggleTrackOff = Color(0xFF242428)
+private val ToggleThumbOff = Color(0xFF7A7A86)
 private val LiveGreen = Color(0xFF4ADE80)
 private val StatusError = Color(0xFFFB7185)
 
@@ -119,57 +128,98 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(DotMatrixBg),
     ) {
-        // Subtle dot-matrix top band
-        Canvas(modifier = Modifier.fillMaxWidth().height(260.dp)) {
-            val step = 16.dp.toPx()
-            val radius = 0.85.dp.toPx()
-            var y = step / 2f
-            while (y < size.height) {
-                var x = step / 2f
-                while (x < size.width) {
-                    drawCircle(color = DotColor, radius = radius, center = Offset(x, y))
-                    x += step
-                }
-                y += step
-            }
-        }
-
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact horizontal Softify Member / Engine Ticket Card over dot-matrix header
+            // Pure OLED dot-matrix top header with giant faint watermark behind tilted ticket
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 28.dp),
-                contentAlignment = Alignment.Center,
+                    .height(254.dp)
+                    .background(DotMatrixBg)
+                    .clipToBounds(),
             ) {
-                SoftifyMemberTicket(
-                    rustEngineActive = rustEngineActive,
-                    version = APP_VERSION,
+                // Subtle dot-matrix grid
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val step = 16.dp.toPx()
+                    val radius = 0.85.dp.toPx()
+                    var y = step / 2f
+                    while (y < size.height) {
+                        var x = step / 2f
+                        while (x < size.width) {
+                            drawCircle(color = DotColor, radius = radius, center = Offset(x, y))
+                            x += step
+                        }
+                        y += step
+                    }
+                }
+
+                // Giant faint background "SOFTIFY" watermark (Mochy backdrop signature)
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "SOFTIFY",
+                        color = WatermarkColor,
+                        fontSize = 186.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 12.sp,
+                        softWrap = false,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .requiredWidth(1200.dp)
+                            .offset(y = (-6).dp),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                // Tilted (-2°) Member Ticket Card
+                Column(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .fillMaxWidth()
-                        .graphicsLayer { rotationZ = -0.6f },
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    SoftifyMemberTicket(
+                        rustEngineActive = rustEngineActive,
+                        version = APP_VERSION,
+                        modifier = Modifier
+                            .widthIn(max = 468.dp)
+                            .fillMaxWidth()
+                            .graphicsLayer { rotationZ = -2f },
+                    )
+                }
+
+                // Subtle downward chevron centered above sheet
+                Icon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = Color(0xFF4A4A54),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp)
+                        .size(22.dp),
                 )
             }
 
-            // Rounded obsidian sheet with balanced 2-column bento grid
+            // Rounded-top #08080A sheet matching settings_real.jpg
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .background(SheetBg),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                val isWide = maxWidth >= 640.dp
+                val isWide = maxWidth >= 540.dp
                 LazyColumn(
-                    modifier = Modifier.widthIn(max = 920.dp).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.widthIn(max = 880.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "header_actions") {
                         Text(
-                            text = "Studio & Preferences",
+                            text = "What you want to do?",
                             color = TextPrimary,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -177,39 +227,39 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Primary 2-col tiles (Audio Lab & Listening stats)
+                    // 2 crisp squircle icon cards (Audio Lab & Listening stats)
                     item(key = "primary_tiles") {
                         if (isWide) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 SettingsActionTile(
                                     title = "Audio Lab",
-                                    subtitle = "EQ, 3D Sims, 8D & lossless pass",
+                                    subtitle = "EQ, 3D Sims & lossless pass",
                                     icon = Icons.Rounded.Equalizer,
                                     onClick = onOpenAudioLab,
                                     modifier = Modifier.weight(1f),
                                 )
                                 SettingsActionTile(
                                     title = "Listening stats",
-                                    subtitle = "Wrapped summary & play history",
+                                    subtitle = "Wrapped & play history",
                                     icon = Icons.Rounded.AutoGraph,
                                     onClick = onOpenWrapped,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SettingsActionTile(
                                     title = "Audio Lab",
-                                    subtitle = "EQ, 3D Sims, 8D & lossless pass",
+                                    subtitle = "EQ, 3D Sims & lossless pass",
                                     icon = Icons.Rounded.Equalizer,
                                     onClick = onOpenAudioLab,
                                 )
                                 SettingsActionTile(
                                     title = "Listening stats",
-                                    subtitle = "Wrapped summary & play history",
+                                    subtitle = "Wrapped & play history",
                                     icon = Icons.Rounded.AutoGraph,
                                     onClick = onOpenWrapped,
                                 )
@@ -217,48 +267,39 @@ fun SettingsScreen(
                         }
                     }
 
-                    // Secondary 2-col bento row (Aurora Glass & Playback & Engine)
-                    item(key = "system_cards") {
-                        if (isWide) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                AuroraGlassCard(
-                                    auroraGlass = auroraGlass,
-                                    onToggleAuroraGlass = onToggleAuroraGlass,
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                )
-                                EngineStatusCard(
-                                    rustEngineActive = rustEngineActive,
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                )
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                AuroraGlassCard(
-                                    auroraGlass = auroraGlass,
-                                    onToggleAuroraGlass = onToggleAuroraGlass,
-                                )
-                                EngineStatusCard(
-                                    rustEngineActive = rustEngineActive,
-                                )
-                            }
-                        }
-                    }
-
-                    item(key = "section_about") {
-                        Text(
-                            text = "Updates & About",
-                            color = TextMuted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp,
-                            modifier = Modifier.padding(top = 6.dp, start = 2.dp),
+                    // Full-width "Modules & Sources" banner card (opens Audio Lab)
+                    item(key = "modules_card") {
+                        ModulesBannerCard(
+                            onClick = onOpenAudioLab,
                         )
                     }
 
-                    // Updates & About card
+                    // Lowercase "softify stuff" section matching "mochy stuff"
+                    item(key = "section_softify_stuff") {
+                        Text(
+                            text = "softify stuff",
+                            color = TextPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.4).sp,
+                            modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+                        )
+                    }
+
+                    item(key = "aurora_glass_card") {
+                        AuroraGlassCard(
+                            auroraGlass = auroraGlass,
+                            onToggleAuroraGlass = onToggleAuroraGlass,
+                        )
+                    }
+
+                    item(key = "engine_status_card") {
+                        EngineStatusCard(
+                            rustEngineActive = rustEngineActive,
+                        )
+                    }
+
+                    // GitHub Releases card
                     item(key = "updates_card") {
                         val interactionSource = remember { MutableInteractionSource() }
                         val isHovered by interactionSource.collectIsHoveredAsState()
@@ -311,7 +352,7 @@ fun SettingsScreen(
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        text = updateStatus ?: "Version $APP_VERSION · Click to check for updates",
+                                        text = updateStatus ?: "Version $APP_VERSION · Check for updates",
                                         color = TextSecondary,
                                         fontSize = 13.sp,
                                         maxLines = 1,
@@ -355,7 +396,7 @@ fun SettingsScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF0E0E12))
+                                            .background(Color(0xFF0C0C0F))
                                             .padding(14.dp),
                                     ) {
                                         Text(
@@ -373,7 +414,7 @@ fun SettingsScreen(
                     // Quiet bottom version stamp
                     item(key = "footer_stamp") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -384,7 +425,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
-                                text = "Softify KMP $APP_VERSION · Obsidian Studio Build",
+                                text = "Softify KMP $APP_VERSION · Obsidian OLED Build",
                                 color = TextMuted,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -394,6 +435,77 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModulesBannerCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val cardColor by animateColorAsState(
+        targetValue = if (isHovered) ElevatedBg else CardBg,
+        animationSpec = tween(150),
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(cardColor)
+            .hoverable(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(PillBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.LibraryMusic,
+                contentDescription = null,
+                tint = TextPrimary,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "Modules & Sources",
+                color = TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Monochrome FLAC servers, DSP & AutoEq",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = TextMuted,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -542,77 +654,107 @@ private fun SoftifyMemberTicket(
 ) {
     Row(
         modifier = modifier
-            .height(128.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .height(178.dp)
+            .clip(RoundedCornerShape(26.dp))
             .background(TicketBg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        // Main left body matching settings_real.jpg layout
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .padding(horizontal = 24.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Box(
+            // Top-left subtle Softify badge icon
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = TextSecondary,
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(TextPrimary),
-                contentAlignment = Alignment.Center,
+                    .align(Alignment.TopStart)
+                    .size(18.dp),
+            )
+
+            // Avatar + bold username + build/date row
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = TicketBg,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Softify",
-                    color = TextPrimary,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Box(
+                    modifier = Modifier
+                        .size(86.dp)
+                        .clip(CircleShape)
+                        .background(AvatarBg),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (rustEngineActive) LiveGreen else StatusError),
-                    )
                     Text(
-                        text = if (rustEngineActive) "Rust DSP Ready" else "Engine Offline",
-                        color = if (rustEngineActive) LiveGreen else StatusError,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "S",
+                        color = TicketBg,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1).sp,
                     )
                 }
-                Text(
-                    text = "BUILD $version",
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.9.sp,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Softify",
+                        color = TextPrimary,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                    )
+                    Text(
+                        text = "$version · $BUILD_DATE",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (rustEngineActive) LiveGreen else StatusError),
+                        )
+                        Text(
+                            text = if (rustEngineActive) "Rust DSP Ready" else "Engine Offline",
+                            color = if (rustEngineActive) LiveGreen else StatusError,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
+
+            // Bottom-right USR #SOFTIFY stamp
+            Text(
+                text = "USR #SOFTIFY",
+                color = Color(0xFF7A7A86),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
         }
 
-        // Scalloped perforated right ticket strip
+        // Scalloped perforated right ticket strip with repeating vertical "SOFTIFY"
         Box(
             modifier = Modifier
-                .width(52.dp)
-                .fillMaxHeight(),
+                .width(50.dp)
+                .fillMaxHeight()
+                .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val teeth = 7
+                val teeth = 9
                 val stepY = size.height / teeth
                 val depth = 6.dp.toPx()
                 val path = Path().apply {
@@ -629,15 +771,17 @@ private fun SoftifyMemberTicket(
                 drawPath(path = path, color = TicketStripBg, style = Fill)
             }
             Text(
-                text = "SOFTIFY",
-                color = Color(0xFFD4D4DC),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.6.sp,
+                text = "SOFTIFY   SOFTIFY   SOFTIFY   SOFTIFY   SOFTIFY",
+                color = Color(0xFFF2F2F5),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.sp,
                 softWrap = false,
                 maxLines = 1,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .wrapContentWidth(unbounded = true)
+                    .offset(x = 3.dp)
+                    .requiredWidth(640.dp)
                     .rotate(-90f),
             )
         }
@@ -658,10 +802,10 @@ private fun SettingsActionTile(
         targetValue = if (isHovered) ElevatedBg else CardBg,
         animationSpec = tween(150),
     )
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(116.dp)
+            .height(132.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(cardColor)
             .hoverable(interactionSource)
@@ -670,52 +814,41 @@ private fun SettingsActionTile(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(20.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween,
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(PillBg),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PillBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = TextPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    color = TextPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = TextPrimary,
+                modifier = Modifier.size(21.dp),
+            )
         }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = TextMuted,
-            modifier = Modifier.size(20.dp),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -725,11 +858,11 @@ private fun SettingsPillToggle(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) Color(0xFF565662) else PillBg,
+        targetValue = if (checked) ToggleTrackOn else ToggleTrackOff,
         animationSpec = tween(170),
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) TextPrimary else Color(0xFF888894),
+        targetValue = if (checked) Color(0xFFFFFFFF) else ToggleThumbOff,
         animationSpec = tween(170),
     )
     val thumbOffset by animateDpAsState(

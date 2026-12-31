@@ -84,24 +84,24 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// Softify Studio Dark — obsidian borderless tonal palette
-internal val LabDotBg = Color(0xFF0D0D10)
-internal val LabDotColor = Color(0xFF1C1C22)
-internal val LabSheetBg = Color(0xFF09090B)
-internal val LabCardBg = Color(0xFF141418)
-internal val LabWellBg = Color(0xFF0E0E12)
-internal val LabInnerRoomBg = Color(0xFF0E0E12)
-internal val LabElevatedBg = Color(0xFF1D1D24)
-internal val LabPillBg = Color(0xFF22222A)
+// Pure OLED Mochy-matched palette tokens
+internal val LabDotBg = Color(0xFF000000)
+internal val LabDotColor = Color(0xFF151518)
+internal val LabSheetBg = Color(0xFF070709)
+internal val LabCardBg = Color(0xFF141417)
+internal val LabWellBg = Color(0xFF0B0B0D)
+internal val LabInnerRoomBg = Color(0xFF0B0B0D)
+internal val LabElevatedBg = Color(0xFF1C1C22)
+internal val LabPillBg = Color(0xFF212127)
 internal val LabCardRadius = 24.dp
-internal val LabSheetTopRadius = 26.dp
+internal val LabSheetTopRadius = 28.dp
 internal val LabWireframeStroke = Color(0xFF6B6B78)
 internal val LabTextPrimary = Color(0xFFF5F5F7)
 internal val LabSecondaryText = Color(0xFF9A9AA3)
 internal val LabMutedText = Color(0xFF63636D)
-internal val LabTrackOff = Color(0xFF26262F)
+internal val LabTrackOff = Color(0xFF282830)
 internal val LabStatusGreen = Color(0xFF4ADE80)
-internal val LabStatusAmber = Color(0xFFFACC15)
+internal val LabStatusAmber = Color(0xFFFBBF24)
 internal val LabStatusOrange = Color(0xFFFB923C)
 internal val LabStatusRed = Color(0xFFFB7185)
 
@@ -151,6 +151,15 @@ fun AudioLabScreen(
                     config = config,
                     monochromeServers = monochromeServers,
                     onSelect = { page = it },
+                    onTurnOffVocalMode = {
+                        onConfigChange(
+                            config.copy(
+                                vocalMode = 0,
+                                vocalLevelPct = 100,
+                                instrumentalLevelPct = 100,
+                            ),
+                        )
+                    },
                 )
 
                 LabPage.EQUALIZER -> LabSubPageScaffold(
@@ -376,6 +385,7 @@ private fun LabHubPage(
     config: AudioLabConfig,
     monochromeServers: List<String>,
     onSelect: (LabPage) -> Unit,
+    onTurnOffVocalMode: () -> Unit,
 ) {
     val activeFx = activeFxLabels(config)
     val eqPresetMatch = EQ_PRESETS.firstOrNull { (_, presetBands) ->
@@ -478,6 +488,14 @@ private fun LabHubPage(
                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 26.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (config.vocalMode == 1 || config.vocalMode == 2) {
+                    item(key = "vocal_mode_warning") {
+                        VocalModeWarningBanner(
+                            vocalMode = config.vocalMode,
+                            onTurnOff = onTurnOffVocalMode,
+                        )
+                    }
+                }
                 if (isWide) {
                     item {
                         Row(
@@ -496,14 +514,14 @@ private fun LabHubPage(
                                         active = config.eqEnabled,
                                         cardBg = if (isHovered) LabElevatedBg else LabCardBg,
                                         modifier = Modifier
-                                            .width(172.dp)
-                                            .height(148.dp)
-                                            .offset(x = 18.dp, y = 10.dp),
+                                            .width(214.dp)
+                                            .height(198.dp)
+                                            .offset(x = 34.dp, y = 20.dp),
                                     )
                                 },
                             )
                             StudioHubCard(
-                                title = "Audio FX",
+                                title = "Audio Effect",
                                 subtitle = "3D Sims, Reverb, 8D & Dolby",
                                 statusText = fxSubtitle,
                                 active = activeFx.isNotEmpty(),
@@ -513,9 +531,9 @@ private fun LabHubPage(
                                     OutlinedFxWireframeArt(
                                         active = activeFx.isNotEmpty(),
                                         modifier = Modifier
-                                            .width(184.dp)
-                                            .height(118.dp)
-                                            .offset(x = 14.dp, y = 14.dp),
+                                            .width(236.dp)
+                                            .height(170.dp)
+                                            .offset(x = 26.dp, y = 18.dp),
                                     )
                                 },
                             )
@@ -538,9 +556,9 @@ private fun LabHubPage(
                                     WaveformXArt(
                                         active = config.crossfadeMs > 0,
                                         modifier = Modifier
-                                            .width(126.dp)
-                                            .height(82.dp)
-                                            .offset(x = (-18).dp, y = 2.dp),
+                                            .width(164.dp)
+                                            .height(110.dp)
+                                            .offset(x = 10.dp, y = 4.dp),
                                     )
                                 },
                             )
@@ -556,9 +574,9 @@ private fun LabHubPage(
                                     UsbCWireframeArt(
                                         active = config.bitPerfect,
                                         modifier = Modifier
-                                            .width(152.dp)
-                                            .height(104.dp)
-                                            .offset(x = 10.dp, y = 14.dp),
+                                            .width(188.dp)
+                                            .height(128.dp)
+                                            .offset(x = 24.dp, y = 18.dp),
                                     )
                                 },
                             )
@@ -577,16 +595,16 @@ private fun LabHubPage(
                                     active = config.eqEnabled,
                                     cardBg = if (isHovered) LabElevatedBg else LabCardBg,
                                     modifier = Modifier
-                                        .width(164.dp)
-                                        .height(144.dp)
-                                        .offset(x = 22.dp, y = 10.dp),
+                                        .width(204.dp)
+                                        .height(190.dp)
+                                        .offset(x = 34.dp, y = 18.dp),
                                 )
                             },
                         )
                     }
                     item {
                         StudioHubCard(
-                            title = "Audio FX",
+                            title = "Audio Effect",
                             subtitle = "3D Sims, Reverb, 8D & Dolby",
                             statusText = fxSubtitle,
                             active = activeFx.isNotEmpty(),
@@ -595,9 +613,9 @@ private fun LabHubPage(
                                 OutlinedFxWireframeArt(
                                     active = activeFx.isNotEmpty(),
                                     modifier = Modifier
-                                        .width(178.dp)
-                                        .height(114.dp)
-                                        .offset(x = 18.dp, y = 14.dp),
+                                        .width(226.dp)
+                                        .height(162.dp)
+                                        .offset(x = 28.dp, y = 16.dp),
                                 )
                             },
                         )
@@ -614,9 +632,9 @@ private fun LabHubPage(
                                 WaveformXArt(
                                     active = config.crossfadeMs > 0,
                                     modifier = Modifier
-                                        .width(114.dp)
-                                        .height(74.dp)
-                                        .offset(x = (-14).dp),
+                                        .width(152.dp)
+                                        .height(102.dp)
+                                        .offset(x = 8.dp, y = 4.dp),
                                 )
                             },
                         )
@@ -633,9 +651,9 @@ private fun LabHubPage(
                                 UsbCWireframeArt(
                                     active = config.bitPerfect,
                                     modifier = Modifier
-                                        .width(142.dp)
-                                        .height(98.dp)
-                                        .offset(x = 12.dp, y = 14.dp),
+                                        .width(176.dp)
+                                        .height(120.dp)
+                                        .offset(x = 22.dp, y = 16.dp),
                                 )
                             },
                         )
@@ -654,8 +672,27 @@ private fun AudioFxPage(
 ) {
     val activeList = activeFxLabels(config)
 
+    val resetAllFx: () -> Unit = {
+        onConfigChange(
+            config.copy(
+                widening3dEnabled = false,
+                reverbEnabled = false,
+                eightDEnabled = false,
+                dolbyAtmosEnabled = false,
+                crossfeedEnabled = false,
+                loudnessContour = false,
+                loudnessNorm = false,
+                monoEnabled = false,
+                pitchSemitones = 0f,
+                vocalMode = 0,
+                vocalLevelPct = 100,
+                instrumentalLevelPct = 100,
+            ),
+        )
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Dot-matrix studio header
+        // Pure OLED dot-matrix Audio FX header matching audio_fx.jpg
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
@@ -665,27 +702,56 @@ private fun AudioFxPage(
                     .widthIn(max = 1040.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .padding(top = 20.dp, bottom = 18.dp),
+                    .padding(top = 20.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    BackCircleButton(onClick = onBack)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        BackCircleButton(onClick = onBack)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (activeList.isNotEmpty()) Color(0xFF282832) else LabPillBg)
+                                .clickable(onClick = resetAllFx)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Reset FX",
+                                tint = if (activeList.isNotEmpty()) LabTextPrimary else LabSecondaryText,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "Reset FX",
+                                color = if (activeList.isNotEmpty()) LabTextPrimary else LabSecondaryText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    // Two-tone stacked display title matching audio_fx.jpg
+                    Column {
                         Text(
-                            text = "Audio FX",
-                            color = LabTextPrimary,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = "Audio",
+                            color = Color(0xFF7A7A86),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 26.sp,
                             letterSpacing = (-0.6).sp,
                         )
                         Text(
-                            text = if (activeList.isEmpty()) "No active effects" else "${activeList.size} module${if (activeList.size == 1) "" else "s"} active",
-                            color = LabSecondaryText,
-                            fontSize = 13.sp,
+                            text = "FX",
+                            color = Color(0xFFFFFFFF),
+                            fontSize = 48.sp,
+                            fontWeight = FontWeight.Black,
+                            lineHeight = 46.sp,
+                            letterSpacing = (-1.4).sp,
                         )
                     }
                 }
@@ -713,6 +779,22 @@ private fun AudioFxPage(
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (config.vocalMode == 1 || config.vocalMode == 2) {
+                    item(key = "fx_vocal_mode_warning") {
+                        VocalModeWarningBanner(
+                            vocalMode = config.vocalMode,
+                            onTurnOff = {
+                                onConfigChange(
+                                    config.copy(
+                                        vocalMode = 0,
+                                        vocalLevelPct = 100,
+                                        instrumentalLevelPct = 100,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
                 // Presets row
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1236,63 +1318,195 @@ private fun FxCardDeckWireframe(
     reverbOn: Boolean,
     activeCount: Int,
 ) {
-    // Borderless tonal layered card deck
-    Box(
-        modifier = Modifier
-            .width(128.dp)
-            .height(82.dp),
-        contentAlignment = Alignment.CenterEnd,
+    val others = (activeCount - 1).coerceAtLeast(0)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for ((angle, dx, bg) in listOf(
-            Triple(10f, (-6).dp, Color(0xFF17171D)),
-            Triple(4f, (-16).dp, Color(0xFF1B1B22)),
-        )) {
+        Text(
+            text = when {
+                activeCount == 0 -> "all bypassed"
+                others > 0 -> "and $others other"
+                else -> "1 active"
+            },
+            color = LabSecondaryText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        // Richer stacked translucent REVERB card deck matching audio_fx.jpg
+        Box(
+            modifier = Modifier
+                .width(172.dp)
+                .height(114.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            // Back card 3
             Box(
                 modifier = Modifier
-                    .offset(x = dx, y = 2.dp)
-                    .width(88.dp)
-                    .height(66.dp)
-                    .rotate(angle)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(bg),
+                    .offset(x = 24.dp, y = (-2).dp)
+                    .width(114.dp)
+                    .height(104.dp)
+                    .rotate(10f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x66121216))
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xAA0C0C10)),
+            )
+            // Back card 2 (NORMALIZER peeking)
+            Box(
+                modifier = Modifier
+                    .offset(x = 12.dp, y = (-1).dp)
+                    .width(116.dp)
+                    .height(106.dp)
+                    .rotate(5f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x40FFFFFF))
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xFF131317)),
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                Text(
+                    text = "NORMALIZER",
+                    color = Color(0x88E4E4EA),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .offset(x = 14.dp, y = 40.dp)
+                        .rotate(90f),
+                )
+            }
+            // Front translucent REVERB card
+            Box(
+                modifier = Modifier
+                    .offset(x = (-14).dp, y = 2.dp)
+                    .width(120.dp)
+                    .height(108.dp)
+                    .rotate(-4f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0x38FFFFFF))
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(Color(0xEE1A1A1F))
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (reverbOn) "ON" else "OFF",
+                        color = if (reverbOn) LabStatusGreen else Color(0xFF8A8A96),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    )
+                    Text(
+                        text = "${activeCount.coerceAtLeast(1)} of 4",
+                        color = Color(0xFF7A7A86),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Text(
+                    text = "REVERB",
+                    color = Color(0x88F5F5F7),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+                Text(
+                    text = "REVERB",
+                    color = Color(0x66D4D4DC),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(x = 18.dp, y = (-6).dp)
+                        .rotate(90f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VocalModeWarningBanner(
+    vocalMode: Int,
+    onTurnOff: () -> Unit,
+) {
+    val isAcapella = vocalMode == 2
+    val title = if (isAcapella) {
+        "Acapella mode active"
+    } else {
+        "Karaoke mode active"
+    }
+    val description = if (isAcapella) {
+        "Instruments are heavily muted — songs may sound thin or isolated."
+    } else {
+        "Center vocals are heavily reduced — songs may sound hollow."
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF211A0B))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(LabStatusAmber.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = LabStatusAmber,
+                modifier = Modifier.size(20.dp),
             )
         }
         Column(
-            modifier = Modifier
-                .offset(x = (-28).dp, y = (-2).dp)
-                .width(92.dp)
-                .height(68.dp)
-                .rotate(-4f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF21212A))
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (reverbOn) LabStatusGreen else LabMutedText),
-                )
-                Text(
-                    text = "$activeCount ON",
-                    color = LabSecondaryText,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                )
-            }
             Text(
-                text = "REVERB",
-                color = LabTextPrimary,
-                fontSize = 11.sp,
+                text = title,
+                color = Color(0xFFFDE68A),
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.7.sp,
+            )
+            Text(
+                text = description,
+                color = Color(0xFFD6B97A),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(LabStatusAmber)
+                .clickable(onClick = onTurnOff)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = "Turn Off",
+                color = Color(0xFF0A0A0C),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
             )
         }
     }
@@ -1319,7 +1533,7 @@ private fun StudioHubCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .height(184.dp)
             .clip(RoundedCornerShape(LabCardRadius))
             .background(cardColor)
             .hoverable(interactionSource)
@@ -1394,16 +1608,16 @@ private fun EqualizerWireframeArt(
     cardBg: Color,
     modifier: Modifier = Modifier,
 ) {
-    val strokeColor = if (active) Color(0xFF8C8C9B) else Color(0xFF3E3E48)
+    val strokeColor = if (active) Color(0xFF8C8C9B) else Color(0xFF42424C)
     Canvas(modifier = modifier) {
-        val sw = 2.4.dp.toPx()
-        val rectW = size.width * 0.84f
-        val rectH = size.height * 1.08f
+        val sw = 3.2.dp.toPx()
+        val rectW = size.width * 0.88f
+        val rectH = size.height * 1.16f
         val left = (size.width - rectW) / 2f
         val top = (size.height - rectH) / 2f + 12.dp.toPx()
-        val r = 24.dp.toPx()
+        val r = 28.dp.toPx()
 
-        rotate(degrees = -14f, pivot = Offset(size.width * 0.54f, size.height * 0.56f)) {
+        rotate(degrees = -14f, pivot = Offset(size.width * 0.52f, size.height * 0.54f)) {
             drawRoundRect(
                 color = strokeColor,
                 topLeft = Offset(left, top),
@@ -1413,13 +1627,13 @@ private fun EqualizerWireframeArt(
             )
             val xs = listOf(left + rectW * 0.25f, left + rectW * 0.50f, left + rectW * 0.75f)
             val knobs = listOf(0.56f, 0.38f, 0.62f)
-            val knobR = 10.dp.toPx()
+            val knobR = 13.dp.toPx()
             for (i in xs.indices) {
                 val x = xs[i]
                 drawLine(
                     color = strokeColor,
-                    start = Offset(x, top + 18.dp.toPx()),
-                    end = Offset(x, top + rectH - 18.dp.toPx()),
+                    start = Offset(x, top + 20.dp.toPx()),
+                    end = Offset(x, top + rectH - 20.dp.toPx()),
                     strokeWidth = sw,
                     cap = StrokeCap.Round,
                 )
@@ -1433,11 +1647,11 @@ private fun EqualizerWireframeArt(
 
 @Composable
 private fun OutlinedFxWireframeArt(active: Boolean, modifier: Modifier = Modifier) {
-    val strokeColor = if (active) Color(0xFF8C8C9B) else Color(0xFF3E3E48)
+    val strokeColor = if (active) Color(0xFF9494A2) else Color(0xFF42424C)
     Canvas(modifier = modifier) {
-        val sw = 1.8.dp.toPx()
-        val h = size.height * 0.90f
-        val topY = size.height * 0.05f
+        val sw = 2.4.dp.toPx()
+        val h = size.height * 0.94f
+        val topY = size.height * 0.03f
         val slant = h * 0.22f
         val t = h * 0.072f
 
@@ -1497,7 +1711,7 @@ private fun WaveformXArt(active: Boolean, modifier: Modifier = Modifier) {
             moveTo(w * 0.06f, h * 0.86f)
             cubicTo(w * 0.44f, h * 0.86f, w * 0.56f, h * 0.14f, w * 0.94f, h * 0.14f)
         }
-        val sw = 2.4.dp.toPx()
+        val sw = 3.0.dp.toPx()
         drawPath(pathA, color = colorA, style = Stroke(width = sw, cap = StrokeCap.Round))
         drawPath(pathB, color = colorB, style = Stroke(width = sw, cap = StrokeCap.Round))
     }
@@ -1505,9 +1719,9 @@ private fun WaveformXArt(active: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun UsbCWireframeArt(active: Boolean, modifier: Modifier = Modifier) {
-    val strokeColor = if (active) LabStatusGreen.copy(alpha = 0.72f) else Color(0xFF4D4D58)
+    val strokeColor = if (active) LabStatusGreen.copy(alpha = 0.78f) else Color(0xFF545460)
     Canvas(modifier = modifier) {
-        val sw = 2.1.dp.toPx()
+        val sw = 2.8.dp.toPx()
         val shellW = size.width * 0.44f
         val shellH = size.height * 0.54f
         val shellX = size.width * 0.24f
@@ -1701,16 +1915,16 @@ internal fun CapsuleSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp),
+                .height(5.dp),
         ) {
             val r = CornerRadius(size.height / 2f, size.height / 2f)
             drawRoundRect(
-                color = if (enabled) inactiveColor else inactiveColor.copy(alpha = 0.5f),
+                color = if (enabled) inactiveColor else inactiveColor.copy(alpha = 0.45f),
                 cornerRadius = r,
             )
             if (fraction > 0f) {
                 drawRoundRect(
-                    color = if (enabled) activeColor else activeColor.copy(alpha = 0.35f),
+                    color = if (enabled) Color(0xFFFFFFFF).takeIf { activeColor == LabTextPrimary } ?: activeColor else activeColor.copy(alpha = 0.35f),
                     size = Size((size.width * fraction).coerceAtLeast(size.height), size.height),
                     cornerRadius = r,
                 )
@@ -2279,16 +2493,16 @@ private fun BentoCard(
 }
 
 /**
- * Tactile 56×32.dp pill toggle — zero borders, crisp white thumb on ON.
+ * Tactile 56×32.dp pill toggle — Mochy-exact slate track with glowing pure white ON thumb.
  */
 @Composable
 fun WhitePillToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) LabTextPrimary else LabTrackOff,
+        targetValue = if (checked) Color(0xFF5C5C66) else Color(0xFF242428),
         animationSpec = tween(170),
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) LabSheetBg else Color(0xFF8C8C98),
+        targetValue = if (checked) Color(0xFFFFFFFF) else Color(0xFF7A7A86),
         animationSpec = tween(170),
     )
     val thumbOffset by animateDpAsState(

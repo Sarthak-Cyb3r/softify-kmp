@@ -445,6 +445,9 @@ fun main() = application {
                                     onAddToQueue = controller::addToQueue,
                                     onAddToPlaylist = { playlistPickerTrack = it },
                                     onTrackMenu = { menuTrack = it },
+                                    artworkUrls = (history + likes + homeRecommendations)
+                                        .mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }
+                                        .distinct(),
                                 )
                                 dest == AppDestination.LIBRARY -> LibraryScreen(
                                     likes = likes,

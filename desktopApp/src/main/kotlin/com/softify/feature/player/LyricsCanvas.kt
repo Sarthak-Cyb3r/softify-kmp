@@ -125,21 +125,22 @@ fun LyricsCanvas(
                     .fillMaxSize()
                     .verticalFadeEdge()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 28.dp, vertical = 56.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                    .padding(start = 28.dp, end = 32.dp, top = 52.dp, bottom = 72.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 plain.split("\n").forEach { rawLine ->
                     val trimmed = rawLine.trim()
                     if (trimmed.isEmpty()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                     } else {
                         Text(
                             text = trimmed,
                             softWrap = true,
-                            color = Color.White.copy(alpha = 0.80f),
-                            fontSize = 22.sp,
-                            lineHeight = 30.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xCCFFFFFF),
+                            fontSize = 25.sp,
+                            lineHeight = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -152,8 +153,8 @@ fun LyricsCanvas(
                     isSynced = false,
                     accentColor = tokens.accent,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 28.dp, bottom = 8.dp),
+                        .align(Alignment.TopEnd)
+                        .padding(end = 32.dp, top = 4.dp),
                 )
             }
         }
@@ -179,10 +180,12 @@ fun LyricsCanvas(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                horizontal = 28.dp,
-                vertical = 64.dp,
+                start = 28.dp,
+                end = 32.dp,
+                top = 52.dp,
+                bottom = 72.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .verticalFadeEdge(),
@@ -192,7 +195,7 @@ fun LyricsCanvas(
                     Box(
                         modifier = Modifier
                             .clickable { onSeek(0L) }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 6.dp),
                     ) {
                         InstrumentalDots(
                             isActive = true,
@@ -214,17 +217,18 @@ fun LyricsCanvas(
                 }
                 val isPlaceholder = isInstrumentalPlaceholder(line.text)
 
+                // Luminous translucent white neighbors over the vibrant album-tinted backdrop
                 val targetAlpha = when {
                     isActive -> 1.0f
-                    distance == 1 -> 0.48f
-                    distance == 2 -> 0.34f
-                    distance == 3 -> 0.24f
-                    else -> 0.16f
+                    distance == 1 -> 0.40f
+                    distance == 2 -> 0.28f
+                    distance == 3 -> 0.22f
+                    else -> 0.18f
                 }
                 val targetScale = when {
                     isActive -> 1.0f
-                    distance == 1 -> 0.97f
-                    else -> 0.95f
+                    distance == 1 -> 0.98f
+                    else -> 0.96f
                 }
 
                 val animatedAlpha by animateFloatAsState(
@@ -279,15 +283,15 @@ fun LyricsCanvas(
                                 modifier = Modifier.fillMaxWidth(),
                                 style = TextStyle(
                                     color = Color.White,
-                                    fontSize = if (isActive) 28.sp else 22.sp,
-                                    lineHeight = if (isActive) 36.sp else 30.sp,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    letterSpacing = if (isActive) (-0.3).sp else 0.sp,
+                                    fontSize = if (isActive) 31.sp else 26.sp,
+                                    lineHeight = if (isActive) 40.sp else 34.sp,
+                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                    letterSpacing = if (isActive) (-0.4).sp else (-0.2).sp,
                                     shadow = if (isActive) {
                                         Shadow(
-                                            color = Color(0x48FFFFFF),
+                                            color = Color(0x42FFFFFF),
                                             offset = Offset.Zero,
-                                            blurRadius = 18f,
+                                            blurRadius = 20f,
                                         )
                                     } else {
                                         null
@@ -332,7 +336,7 @@ fun LyricsCanvas(
                 accentColor = tokens.accent,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 32.dp, top = 8.dp),
+                    .padding(end = 32.dp, top = 4.dp),
             )
         }
     }
@@ -381,11 +385,11 @@ private fun InstrumentalDots(
                     repeatMode = RepeatMode.Reverse,
                 ),
             )
-            val dotAlpha = 0.28f + 0.68f * phase
-            val dotScale = 0.80f + 0.28f * phase
+            val dotAlpha = 0.28f + 0.72f * phase
+            val dotScale = 0.84f + 0.28f * phase
             Box(
                 modifier = Modifier
-                    .size(9.dp)
+                    .size(10.dp)
                     .graphicsLayer {
                         alpha = dotAlpha
                         scaleX = dotScale
@@ -408,7 +412,7 @@ private fun ProviderBadgePill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0x18FFFFFF))
+            .background(Color(0x22FFFFFF))
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -416,12 +420,12 @@ private fun ProviderBadgePill(
             modifier = Modifier
                 .size(5.dp)
                 .clip(CircleShape)
-                .background(if (isSynced) accentColor else Color(0x88FFFFFF)),
+                .background(if (isSynced) accentColor else Color(0x99FFFFFF)),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = Color(0xB8FFFFFF),
+            color = Color(0xD8FFFFFF),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.2.sp,
@@ -436,8 +440,8 @@ private fun Modifier.verticalFadeEdge(): Modifier = this
         drawRect(
             brush = Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.10f to Color.Black,
-                0.84f to Color.Black,
+                0.08f to Color.Black,
+                0.86f to Color.Black,
                 1.00f to Color.Transparent,
             ),
             blendMode = BlendMode.DstIn,

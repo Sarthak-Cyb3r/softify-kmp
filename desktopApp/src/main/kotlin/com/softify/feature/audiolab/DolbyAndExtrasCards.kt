@@ -125,7 +125,7 @@ fun ThreeDSimsCubeCanvas(
         val hh = boxH / 2f
         val hd = boxD / 2f
 
-        val gridColor = if (enabled) Color(0xFF23232D) else Color(0xFF18181F)
+        val gridColor = if (enabled) Color(0xFF1F1F26) else Color(0xFF14141A)
         val gridSteps = 4
         for (i in 1 until gridSteps) {
             val t = -1f + 2f * (i.toFloat() / gridSteps)
@@ -292,18 +292,19 @@ fun DolbyAndExtrasCards(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     PitchShiftCard(
                         config = config,
                         onConfigChange = onConfigChange,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.weight(1f),
                     )
                     VocalSeparatorCard(
                         config = config,
                         onConfigChange = onConfigChange,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             } else {
@@ -482,6 +483,7 @@ private fun VocalSeparatorCard(
                         .background(if (active) LabTextPrimary else Color.Transparent)
                         .clickable {
                             val updated = when (mode) {
+                                0 -> config.copy(vocalMode = 0, vocalLevelPct = 100, instrumentalLevelPct = 100)
                                 1 -> config.copy(vocalMode = 1, vocalLevelPct = 15, instrumentalLevelPct = 100)
                                 2 -> config.copy(vocalMode = 2, vocalLevelPct = 115, instrumentalLevelPct = 20)
                                 else -> config.copy(vocalMode = mode)
@@ -499,6 +501,18 @@ private fun VocalSeparatorCard(
                     )
                 }
             }
+        }
+        if (config.vocalMode == 1 || config.vocalMode == 2) {
+            Text(
+                text = if (config.vocalMode == 1) {
+                    "Karaoke active — vocals are heavily attenuated."
+                } else {
+                    "Acapella active — instruments are heavily muted."
+                },
+                color = Color(0xFFFBBF24),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
         if (config.vocalMode != 0) {
             Spacer(Modifier.height(2.dp))
@@ -535,6 +549,7 @@ private fun LabCard(
             .clip(RoundedCornerShape(LabCardRadius))
             .background(LabCardBg)
             .padding(20.dp),
+        verticalArrangement = if (content != null) Arrangement.SpaceBetween else Arrangement.Center,
     ) {
         Row(
             Modifier.fillMaxWidth(),

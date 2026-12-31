@@ -1,6 +1,7 @@
 package com.softify.feature.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -62,10 +64,12 @@ import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.RepeatMode
 import com.softify.playback.PlaybackUiState
 
-private val PlayerBarBg = Color(0xFF0C0C0F)
-private val PlayerTopHairline = Color(0x0AFFFFFF)
-private val PlayerDevicePillBg = Color(0xFF17171D)
-private val PlayerTrackBg = Color(0xFF2A2A33)
+private val PlayerDockBackdrop = Color(0xFF000000)
+private val PlayerCapsuleFill = Color(0xE6101014)
+private val PlayerCapsuleGlassFill = Color(0xCC101014)
+private val PlayerCapsuleRim = Color(0x18FFFFFF)
+private val PlayerDevicePillBg = Color(0xFF1B1B20)
+private val PlayerTrackBg = Color(0xFF2B2B34)
 private val LikedHeartColor = Color(0xFFFF5C77)
 
 @Composable
@@ -84,7 +88,8 @@ fun DesktopPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val tokens = SoftifyTokens.current
-    val barColor = if (tokens.isGlass) tokens.glass else PlayerBarBg
+    val capsuleFill = if (tokens.isGlass) PlayerCapsuleGlassFill else PlayerCapsuleFill
+    val capsuleShape = RoundedCornerShape(22.dp)
     val track = state.currentTrack
     val dur = state.durationMs.coerceAtLeast(1L)
     val frac = (state.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
@@ -104,24 +109,26 @@ fun DesktopPlayerBar(
         lastNonZeroVolume = state.volume
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(barColor),
+            .background(PlayerDockBackdrop)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        // Ultra-faint top hairline only
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(PlayerTopHairline),
-        )
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(80.dp)
-                .padding(horizontal = 18.dp),
+                .height(74.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = capsuleShape,
+                    ambientColor = Color(0xCC000000),
+                    spotColor = Color(0xCC000000),
+                )
+                .clip(capsuleShape)
+                .background(capsuleFill)
+                .border(width = 1.dp, color = PlayerCapsuleRim, shape = capsuleShape)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -134,8 +141,8 @@ fun DesktopPlayerBar(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(tokens.card),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -144,7 +151,7 @@ fun DesktopPlayerBar(
                             model = track?.coverUrl,
                             contentDescription = track?.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(50.dp),
+                            modifier = Modifier.size(48.dp),
                         )
                     } else {
                         Icon(

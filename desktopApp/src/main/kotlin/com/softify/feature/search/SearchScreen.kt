@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,11 +91,11 @@ import com.softify.data.search.CompositeSearchEngine
 import com.softify.data.search.SearchSourceFilter
 import kotlinx.coroutines.delay
 
-private val StudioCanvas = Color(0xFF09090B)
-private val StudioCard = Color(0xFF141418)
-private val StudioElevated = Color(0xFF1D1D24)
-private val StudioPill = Color(0xFF202028)
-private val StudioTextPrimary = Color(0xFFF5F5F7)
+private val StudioCanvas = Color(0xFF000000)
+private val StudioCard = Color(0xFF111114)
+private val StudioElevated = Color(0xFF1A1A1F)
+private val StudioPill = Color(0xFF1B1B20)
+private val StudioTextPrimary = Color(0xFFF7F7FA)
 private val StudioTextSecondary = Color(0xFF9A9AA3)
 private val StudioTextMuted = Color(0xFF63636D)
 private val StudioLiveGreen = Color(0xFF4ADE80)
@@ -186,6 +187,7 @@ fun SearchScreen(
     recentQueries: List<String> = emptyList(),
     onQueryChange: (String) -> Unit = {},
     onClearHistory: () -> Unit = {},
+    artworkUrls: List<String> = emptyList(),
 ) {
     val tokens = SoftifyTokens.current
     val canvasColor = if (tokens.isGlass) tokens.background else StudioCanvas
@@ -508,10 +510,12 @@ fun SearchScreen(
             }
 
             else -> {
+                val cleanArtworkUrls = remember(artworkUrls) {
+                    artworkUrls.filter { it.isNotBlank() }.distinct()
+                }
                 BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     val columns = when {
-                        maxWidth >= 960.dp -> 4
-                        maxWidth >= 600.dp -> 3
+                        maxWidth >= 620.dp -> 3
                         else -> 2
                     }
                     val moodRows = remember(columns) { MoodsAndMoments.chunked(columns) }
@@ -619,9 +623,14 @@ fun SearchScreen(
                         }
 
                         items(moodRows, key = { row -> "mood_${columns}_${row.first().label}" }) { row ->
+                            val rowStartIndex = remember(row) {
+                                MoodsAndMoments.indexOfFirst { it.label == row.first().label }.coerceAtLeast(0)
+                            }
                             CategoryGridRow(
                                 tiles = row,
                                 columns = columns,
+                                baseIndex = rowStartIndex,
+                                artworkUrls = cleanArtworkUrls,
                                 onSelect = { label ->
                                     val q = "$label music"
                                     query = q
@@ -642,9 +651,14 @@ fun SearchScreen(
                         }
 
                         items(genreRows, key = { row -> "genre_${columns}_${row.first().label}" }) { row ->
+                            val rowStartIndex = remember(row) {
+                                MoodsAndMoments.size + Genres.indexOfFirst { it.label == row.first().label }.coerceAtLeast(0)
+                            }
                             CategoryGridRow(
                                 tiles = row,
                                 columns = columns,
+                                baseIndex = rowStartIndex,
+                                artworkUrls = cleanArtworkUrls,
                                 onSelect = { label ->
                                     val q = "$label music"
                                     query = q
@@ -663,15 +677,31 @@ fun SearchScreen(
 private fun CategoryGridRow(
     tiles: List<CategoryTile>,
     columns: Int,
+    baseIndex: Int,
+    artworkUrls: List<String>,
     onSelect: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        tiles.forEach { tile ->
+        tiles.forEachIndexed { idx, tile ->
+            val globalIdx = baseIndex + idx
+            val backUrl = if (artworkUrls.isNotEmpty()) {
+                artworkUrls[(globalIdx * 3) % artworkUrls.size]
+            } else null
+            val frontUrl = if (artworkUrls.isNotEmpty()) {
+                val rawIdx = (globalIdx * 3 + 1) % artworkUrls.size
+                val safeIdx = if (artworkUrls.size > 1 && rawIdx == (globalIdx * 3) % artworkUrls.size) {
+                    (rawIdx + 1) % artworkUrls.size
+                } else rawIdx
+                artworkUrls[safeIdx]
+            } else null
+
             MoodGenreTile(
                 tile = tile,
+                backCoverUrl = backUrl,
+                frontCoverUrl = frontUrl,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(tile.label) },
             )
@@ -685,17 +715,21 @@ private fun CategoryGridRow(
 @Composable
 private fun MoodGenreTile(
     tile: CategoryTile,
+    backCoverUrl: String?,
+    frontCoverUrl: String?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val miniShape = RoundedCornerShape(10.dp)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
 
     Box(
         modifier = modifier
-            .height(86.dp)
+            .height(98.dp)
             .clip(shape)
+            .clipToBounds()
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(tile.startColor, tile.endColor),
@@ -712,46 +746,138 @@ private fun MoodGenreTile(
             )
         }
 
-        // Single crisp angled icon tile — clean, balanced, zero ghost duplication
+        // Mochy signature tilted layered double-card collage (-10 deg back + +8 deg front)
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 14.dp)
-                .size(48.dp)
-                .graphicsLayer { rotationZ = 6f }
-                .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(13.dp),
-                    ambientColor = Color(0x88000000),
-                    spotColor = Color(0x88000000),
-                )
-                .clip(RoundedCornerShape(13.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(tile.frontCardTop, tile.frontCardBottom),
-                    ),
-                ),
+                .padding(end = 10.dp)
+                .width(98.dp)
+                .height(82.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = tile.icon,
-                contentDescription = null,
-                tint = Color(0xF5FFFFFF),
-                modifier = Modifier.size(22.dp),
-            )
+            // Back mini-card tilted -10 degrees
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = 2.dp, y = (-4).dp)
+                    .size(54.dp)
+                    .graphicsLayer { rotationZ = -10f }
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = miniShape,
+                        ambientColor = Color(0x99000000),
+                        spotColor = Color(0x99000000),
+                    )
+                    .clip(miniShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(tile.backCardTop, tile.backCardBottom),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!backCoverUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = backCoverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(Color(0x28FFFFFF), Color.Transparent),
+                                ),
+                            ),
+                    )
+                    Icon(
+                        imageVector = tile.backIcon,
+                        contentDescription = null,
+                        tint = Color(0x99FFFFFF),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            // Front mini-card tilted +8 degrees
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = (-2).dp, y = 6.dp)
+                    .size(58.dp)
+                    .graphicsLayer { rotationZ = 8f }
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = miniShape,
+                        ambientColor = Color(0xCC000000),
+                        spotColor = Color(0xCC000000),
+                    )
+                    .clip(miniShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(tile.frontCardTop, tile.frontCardBottom),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!frontCoverUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = frontCoverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0x22FFFFFF), Color(0x38000000)),
+                                ),
+                            ),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.Start,
+                    ) {
+                        Icon(
+                            imageVector = tile.icon,
+                            contentDescription = null,
+                            tint = Color(0xF0FFFFFF),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = tile.label.uppercase(),
+                            color = Color(0xD9FFFFFF),
+                            fontSize = 6.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
 
         Text(
             text = tile.label,
             color = StudioTextPrimary,
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.Bold,
-            lineHeight = 18.sp,
+            lineHeight = 19.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 16.dp, end = 88.dp),
+                .padding(start = 16.dp, end = 108.dp),
         )
     }
 }
