@@ -258,14 +258,7 @@ fun DolbyAndExtrasCards(
                         subtitle = "Deep bass warmth & crisp airy stage",
                         checked = config.dolbyAtmosEnabled,
                         onToggle = { enabled ->
-                            onConfigChange(
-                                config.copy(
-                                    dolbyAtmosEnabled = enabled,
-                                    widening3dEnabled = enabled || config.widening3dEnabled,
-                                    loudnessContour = enabled || config.loudnessContour,
-                                    crossfeedEnabled = enabled || config.crossfeedEnabled,
-                                ),
-                            )
+                            onConfigChange(config.copy(dolbyAtmosEnabled = enabled))
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
@@ -317,14 +310,7 @@ fun DolbyAndExtrasCards(
                     subtitle = "Deep bass warmth & crisp airy stage",
                     checked = config.dolbyAtmosEnabled,
                     onToggle = { enabled ->
-                        onConfigChange(
-                            config.copy(
-                                dolbyAtmosEnabled = enabled,
-                                widening3dEnabled = enabled || config.widening3dEnabled,
-                                loudnessContour = enabled || config.loudnessContour,
-                                crossfeedEnabled = enabled || config.crossfeedEnabled,
-                            ),
-                        )
+                        onConfigChange(config.copy(dolbyAtmosEnabled = enabled))
                     },
                 )
                 CrossfeedCard(config = config, onConfigChange = onConfigChange)

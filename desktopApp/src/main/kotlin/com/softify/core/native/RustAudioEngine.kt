@@ -115,18 +115,28 @@ class RustAudioEngine(
     fun applyAudioLab(cfg: AudioLabConfig) {
         val h = handle ?: return
         val l = lib ?: return
-        l.sfy_audio_set_eq_enabled(h, cfg.eqEnabled)
-        val bands14 = FloatArray(14) { i -> cfg.eqBandsDb.getOrElse(i) { 0f } }
+        val effectiveEqEnabled = cfg.eqEnabled || cfg.dolbyAtmosEnabled
+        val bands14 = mapEq10To14(
+            bands10 = if (cfg.eqEnabled) cfg.eqBandsDb else List(10) { 0f },
+            dolbyAtmos = cfg.dolbyAtmosEnabled,
+        )
+        val effectiveWidthPct = if (cfg.dolbyAtmosEnabled) {
+            cfg.spatialWidthPct.coerceAtLeast(72).coerceIn(0, 100)
+        } else {
+            cfg.spatialWidthPct.coerceIn(0, 100)
+        }
+        val effectiveWidening = cfg.widening3dEnabled || cfg.dolbyAtmosEnabled
+        l.sfy_audio_set_eq_enabled(h, effectiveEqEnabled)
         l.sfy_audio_set_eq_bands(h, bands14, bands14.size.toLong(), cfg.preampDb)
         l.sfy_audio_set_spatial_config(
             h,
-            cfg.widening3dEnabled,
-            cfg.spatialWidthPct.coerceIn(0, 100),
+            effectiveWidening,
+            effectiveWidthPct,
             cfg.eightDEnabled,
             cfg.eightDSpeedHz.coerceIn(0.05f, 0.8f),
             cfg.eightDPreset.depthPct,
             cfg.reverbEnabled,
-            cfg.reverbMixPct,
+            cfg.reverbMixPct.coerceIn(0, 80),
             cfg.reverbPreset.roomPct,
             cfg.reverbPreset.dampPct,
             cfg.monoEnabled,
@@ -135,7 +145,7 @@ class RustAudioEngine(
             h,
             cfg.bitPerfect,
             cfg.preampDb,
-            cfg.loudnessContour,
+            cfg.loudnessContour || cfg.dolbyAtmosEnabled,
             cfg.loudnessNorm,
             cfg.crossfeedEnabled,
             cfg.crossfeedPct,
@@ -247,5 +257,40 @@ class RustAudioEngine(
         pollJob?.cancel()
         val h = handle ?: return
         lib?.sfy_audio_free(h)
+    }
+
+    companion object {
+        // Kotlin UI 10-band centers (Hz)
+        private val EQ_10_FREQS = doubleArrayOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
+        // Rust `sfy-dsp` 14-band centers (Hz)
+        val EQ_14_FREQS = doubleArrayOf(
+            32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 3000.0, 4000.0, 6000.0, 8000.0, 10000.0, 12000.0, 16000.0,
+        )
+        // Psychoacoustic Dolby Atmos contour (warm sub-bass + crisp air, slight mid dip)
+        private val DOLBY_ATMOS_CURVE_14 = floatArrayOf(
+            1.8f, 2.5f, 1.2f, 0.2f, -0.4f, -0.8f, 0.0f, 0.5f, 0.9f, 1.4f, 1.9f, 2.4f, 2.8f, 2.8f,
+        )
+
+        fun mapEq10To14(bands10: List<Float>, dolbyAtmos: Boolean = false): FloatArray {
+            val src = DoubleArray(10) { i -> bands10.getOrElse(i) { 0f }.toDouble().coerceIn(-12.0, 12.0) }
+            val logSrc = DoubleArray(10) { i -> kotlin.math.ln(EQ_10_FREQS[i]) }
+            return FloatArray(14) { outIdx ->
+                val f = EQ_14_FREQS[outIdx]
+                val lf = kotlin.math.ln(f)
+                val baseDb = when {
+                    lf <= logSrc[0] -> src[0]
+                    lf >= logSrc[9] -> src[9]
+                    else -> {
+                        var hi = 1
+                        while (hi < 9 && logSrc[hi] < lf) hi++
+                        val lo = hi - 1
+                        val t = (lf - logSrc[lo]) / (logSrc[hi] - logSrc[lo])
+                        src[lo] + (src[hi] - src[lo]) * t
+                    }
+                }.toFloat()
+                val total = if (dolbyAtmos) baseDb + DOLBY_ATMOS_CURVE_14[outIdx] else baseDb
+                total.coerceIn(-12f, 12f)
+            }
+        }
     }
 }
