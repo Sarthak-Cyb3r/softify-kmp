@@ -172,9 +172,10 @@ class CompositeSearchEngine(
             score -= 32
         }
 
-        if (scoreMatch != null) {
+        val matcher = scoreMatch
+        if (matcher != null) {
             val nativeSim = runCatching {
-                scoreMatch.invoke(queryTarget, track.title, track.artist, track.durationMs, track.album.orEmpty())
+                matcher.invoke(queryTarget, track.title, track.artist, track.durationMs, track.album.orEmpty())
             }.getOrDefault(0f)
             if (nativeSim > 0f) score += (nativeSim * 15f).toInt()
         }
