@@ -35,6 +35,8 @@ data class AudioLabConfig(
     val reverbEnabled: Boolean = false,
     val reverbPreset: ReverbPreset = ReverbPreset.ROOM,
     val reverbMixPct: Int = 45,
+    val reverbRoomPct: Int = -1,
+    val reverbDampPct: Int = -1,
     val monoEnabled: Boolean = false,
     val bitPerfect: Boolean = false,
     val loudnessContour: Boolean = false,

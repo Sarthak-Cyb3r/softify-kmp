@@ -247,10 +247,7 @@ class RecommendationEngine(
                     score -= 45
                 }
 
-                when {
-                    t.id.startsWith("mono_") -> score += 6
-                    t.id.startsWith("saavn_") -> score += 5
-                }
+                if (t.id.startsWith("mono_")) score += 4
 
                 val prev = deduped[key]
                 if (prev == null || score > prev.first) {

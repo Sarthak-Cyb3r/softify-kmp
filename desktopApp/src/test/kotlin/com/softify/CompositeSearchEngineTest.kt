@@ -39,9 +39,9 @@ class CompositeSearchEngineTest {
 
         val resp = engine.search("Kesariya")
         assertEquals(listOf("monochrome", "jiosaavn", "ytmusic"), resp.providersHit)
-        // Only 2 unique tracks: Kesariya (merged with mono_1 fidelity) and Apna Bana Le
+        // Only 2 unique tracks: Kesariya (YTM rank authority beats Saavn cover/dup) and Apna Bana Le
         assertEquals(2, resp.results.size)
-        assertEquals("mono_1", resp.results.first().id)
+        assertEquals("ytm_1", resp.results.first().id)
     }
 
     @Test

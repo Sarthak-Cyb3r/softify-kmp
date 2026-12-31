@@ -169,6 +169,11 @@ class SoftifyDatabase(
 
     @Synchronized
     fun recordHistory(track: Track) {
+        conn.createStatement().use { st ->
+            st.executeQuery("SELECT track_id FROM history ORDER BY played_at DESC LIMIT 1").use { rs ->
+                if (rs.next() && rs.getString(1) == track.id) return
+            }
+        }
         conn.prepareStatement(
             "INSERT INTO history(track_id, source_id, title, artist, album, duration_ms, cover_url, played_at) VALUES(?,?,?,?,?,?,?,?)",
         ).use { ps ->

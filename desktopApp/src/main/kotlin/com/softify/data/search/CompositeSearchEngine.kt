@@ -98,9 +98,16 @@ class CompositeSearchEngine(
         val deduped = LinkedHashMap<String, Scored>()
         for ((provider, tracks) in batches) {
             val providerFidelity = when (provider) {
-                "monochrome" -> 3
-                "jiosaavn" -> 2
+                "ytmusic" -> 3
+                "monochrome" -> 2
                 else -> 1
+            }
+            // YouTube Music ranks by real global popularity & exact artist matching — never let
+            // obscure Saavn indie covers or remixes bury real YTM hits.
+            val providerTrustBoost = when (provider) {
+                "ytmusic" -> 28
+                "monochrome" -> 10
+                else -> 0
             }
             for ((rank, track) in tracks.withIndex()) {
                 val baseScore = scoreTrack(
@@ -108,7 +115,7 @@ class CompositeSearchEngine(
                     queryTokens = queryTokens,
                     queryHasVariant = queryHasVariant,
                     rank = rank,
-                    providerFidelity = providerFidelity,
+                    providerTrustBoost = providerTrustBoost,
                     track = track,
                     queryTarget = queryTarget,
                 )
@@ -141,7 +148,7 @@ class CompositeSearchEngine(
         queryTokens: Set<String>,
         queryHasVariant: Boolean,
         rank: Int,
-        providerFidelity: Int,
+        providerTrustBoost: Int,
         track: Track,
         queryTarget: Track,
     ): Int {
@@ -149,8 +156,7 @@ class CompositeSearchEngine(
         val normArtist = normalizeSearchText(track.artist)
         val combinedTokens = "$normTitle $normArtist".split(' ').filter { it.length > 1 }.toSet()
 
-        var score = (40 - rank * 2).coerceAtLeast(10)
-        score += providerFidelity * 4
+        var score = (42 - rank * 3).coerceAtLeast(6) + providerTrustBoost
 
         when {
             normTitle == query -> score += 60
@@ -169,7 +175,7 @@ class CompositeSearchEngine(
         }
 
         if (!queryHasVariant && hasVariantToken(normTitle)) {
-            score -= 32
+            score -= 48
         }
 
         val matcher = scoreMatch
@@ -185,8 +191,9 @@ class CompositeSearchEngine(
 
     companion object {
         private val VARIANT_TOKENS = listOf(
-            "slowed", "sped up", "reverb", "karaoke", "remix",
+            "slowed", "sped up", "reverb", "reverbed", "karaoke", "remix",
             "lofi", "lo-fi", "instrumental", "cover", "8d", "nightcore",
+            "jhankar", "mashup", "flip", "dance mix", "dj", "status",
         )
 
         fun filterBySource(tracks: List<Track>, filter: SearchSourceFilter): List<Track> = when (filter) {

@@ -849,6 +849,8 @@ private fun AudioFxPage(
                         enabled = config.reverbEnabled,
                         onToggle = { onConfigChange(config.copy(reverbEnabled = it)) },
                     ) {
+                        val activeRoomPct = if (config.reverbRoomPct in 0..100) config.reverbRoomPct else config.reverbPreset.roomPct
+                        val activeDampPct = if (config.reverbDampPct in 0..100) config.reverbDampPct else config.reverbPreset.dampPct
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -862,8 +864,11 @@ private fun AudioFxPage(
                                     onClick = {
                                         onConfigChange(
                                             config.copy(
+                                                reverbEnabled = true,
                                                 reverbPreset = preset,
                                                 reverbMixPct = preset.mixPct,
+                                                reverbRoomPct = preset.roomPct,
+                                                reverbDampPct = preset.dampPct,
                                             ),
                                         )
                                     },
@@ -890,19 +895,19 @@ private fun AudioFxPage(
                                     )
                                     CapsuleSliderRow(
                                         label = "Room size",
-                                        valueText = "${config.reverbPreset.roomPct}%",
-                                        value = config.reverbPreset.roomPct.toFloat(),
+                                        valueText = "$activeRoomPct%",
+                                        value = activeRoomPct.toFloat(),
                                         valueRange = 0f..100f,
-                                        enabled = false,
-                                        onValueChange = {},
+                                        enabled = config.reverbEnabled,
+                                        onValueChange = { onConfigChange(config.copy(reverbRoomPct = it.toInt())) },
                                     )
                                     CapsuleSliderRow(
                                         label = "Damping",
-                                        valueText = "${config.reverbPreset.dampPct}%",
-                                        value = config.reverbPreset.dampPct.toFloat(),
+                                        valueText = "$activeDampPct%",
+                                        value = activeDampPct.toFloat(),
                                         valueRange = 0f..100f,
-                                        enabled = false,
-                                        onValueChange = {},
+                                        enabled = config.reverbEnabled,
+                                        onValueChange = { onConfigChange(config.copy(reverbDampPct = it.toInt())) },
                                     )
                                 }
                                 Column(
@@ -912,11 +917,14 @@ private fun AudioFxPage(
                                     SectionEyebrow("FINE TUNE")
                                     CapsuleSliderRow(
                                         label = "Dry",
-                                        valueText = "${(100 - config.reverbMixPct / 2).coerceIn(0, 100)}%",
-                                        value = (100 - config.reverbMixPct / 2).coerceIn(0, 100).toFloat(),
+                                        valueText = "${(100 - (config.reverbMixPct * 0.42f).toInt()).coerceIn(45, 100)}%",
+                                        value = (100 - (config.reverbMixPct * 0.42f).toInt()).coerceIn(45, 100).toFloat(),
                                         valueRange = 0f..100f,
-                                        enabled = false,
-                                        onValueChange = {},
+                                        enabled = config.reverbEnabled,
+                                        onValueChange = { dryPct ->
+                                            val mixFromDry = (((100f - dryPct.coerceIn(45f, 100f)) / 0.42f)).toInt().coerceIn(0, 100)
+                                            onConfigChange(config.copy(reverbMixPct = mixFromDry))
+                                        },
                                     )
                                     CapsuleSliderRow(
                                         label = "Width",
@@ -940,31 +948,34 @@ private fun AudioFxPage(
                             Spacer(Modifier.height(12.dp))
                             CapsuleSliderRow(
                                 label = "Room size",
-                                valueText = "${config.reverbPreset.roomPct}%",
-                                value = config.reverbPreset.roomPct.toFloat(),
+                                valueText = "$activeRoomPct%",
+                                value = activeRoomPct.toFloat(),
                                 valueRange = 0f..100f,
-                                enabled = false,
-                                onValueChange = {},
+                                enabled = config.reverbEnabled,
+                                onValueChange = { onConfigChange(config.copy(reverbRoomPct = it.toInt())) },
                             )
                             Spacer(Modifier.height(12.dp))
                             CapsuleSliderRow(
                                 label = "Damping",
-                                valueText = "${config.reverbPreset.dampPct}%",
-                                value = config.reverbPreset.dampPct.toFloat(),
+                                valueText = "$activeDampPct%",
+                                value = activeDampPct.toFloat(),
                                 valueRange = 0f..100f,
-                                enabled = false,
-                                onValueChange = {},
+                                enabled = config.reverbEnabled,
+                                onValueChange = { onConfigChange(config.copy(reverbDampPct = it.toInt())) },
                             )
                             Spacer(Modifier.height(14.dp))
                             SectionEyebrow("FINE TUNE")
                             Spacer(Modifier.height(10.dp))
                             CapsuleSliderRow(
                                 label = "Dry",
-                                valueText = "${(100 - config.reverbMixPct / 2).coerceIn(0, 100)}%",
-                                value = (100 - config.reverbMixPct / 2).coerceIn(0, 100).toFloat(),
+                                valueText = "${(100 - (config.reverbMixPct * 0.42f).toInt()).coerceIn(45, 100)}%",
+                                value = (100 - (config.reverbMixPct * 0.42f).toInt()).coerceIn(45, 100).toFloat(),
                                 valueRange = 0f..100f,
-                                enabled = false,
-                                onValueChange = {},
+                                enabled = config.reverbEnabled,
+                                onValueChange = { dryPct ->
+                                    val mixFromDry = (((100f - dryPct.coerceIn(45f, 100f)) / 0.42f)).toInt().coerceIn(0, 100)
+                                    onConfigChange(config.copy(reverbMixPct = mixFromDry))
+                                },
                             )
                             Spacer(Modifier.height(12.dp))
                             CapsuleSliderRow(

@@ -150,6 +150,9 @@ class SoftifyDatabase(
     }
 
     fun recordHistory(track: Track) {
+        db.rawQuery("SELECT track_id FROM history ORDER BY played_at DESC LIMIT 1", null).use { c ->
+            if (c.moveToFirst() && c.getString(0) == track.id) return
+        }
         val cv = ContentValues().apply {
             put("track_id", track.id)
             put("source_id", track.sourceId)

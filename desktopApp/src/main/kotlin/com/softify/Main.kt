@@ -111,7 +111,7 @@ fun main() = application {
         RecommendationEngine(
             fetchYtRadio = ytRadio::fetchUpNext,
             fetchSaavnRadio = saavnSearch::recommendations,
-            searchCatalog = { q, lim -> searchEngine.search(q, lim).results },
+            searchCatalog = ytSearch::searchTracks,
             feedback = feedback,
         )
     }

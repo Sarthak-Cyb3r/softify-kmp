@@ -59,6 +59,7 @@ class SoftifyPlaybackController(
     private var prefetchJob: Job? = null
     private var activePlayGen: Long = 0L
     private var lastEngineSeq: Long = 0L
+    private var expectingInitialSeq: Boolean = false
     private var hasLoadedCurrentStream: Boolean = false
     private var lastPersistMs: Long = 0L
 
@@ -90,7 +91,13 @@ class SoftifyPlaybackController(
                 val cur = _state.value
                 if (snap.trackSeq != lastEngineSeq && snap.status == EngineStatus.PLAYING) {
                     lastEngineSeq = snap.trackSeq
-                    onNaturalTrackAdvance()
+                    if (expectingInitialSeq) {
+                        expectingInitialSeq = false
+                    } else {
+                        onNaturalTrackAdvance()
+                    }
+                } else if (snap.status == EngineStatus.PLAYING && expectingInitialSeq) {
+                    expectingInitialSeq = false
                 } else if (snap.status == EngineStatus.STOPPED && cur.isPlaying) {
                     onNaturalTrackAdvance()
                 } else if (snap.status == EngineStatus.ERROR && cur.currentTrack != null) {
@@ -327,6 +334,7 @@ class SoftifyPlaybackController(
         playJob?.cancel()
         engine.clearNext()
         hasLoadedCurrentStream = true
+        expectingInitialSeq = true
         _state.value = _state.value.copy(
             currentTrack = track,
             positionMs = resumePosMs.coerceAtLeast(0L),

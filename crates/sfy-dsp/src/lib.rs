@@ -544,7 +544,7 @@ impl SharedSpatialState {
             .store(eight_d_depth_pct.min(100), Ordering::Relaxed);
         self.reverb_enabled.store(reverb_enabled, Ordering::Relaxed);
         self.reverb_mix_pct
-            .store(reverb_mix_pct.min(80), Ordering::Relaxed);
+            .store(reverb_mix_pct.min(100), Ordering::Relaxed);
         self.reverb_room_pct
             .store(reverb_room_pct.min(100), Ordering::Relaxed);
         self.reverb_damp_pct
@@ -774,8 +774,8 @@ impl SpatialEngine {
         }
 
         let phase_step = (2.0 * PI * self.eight_d_speed_hz) / (self.sample_rate as f32);
-        let feedback = 0.72 + self.reverb_room * 0.22;
-        let damp = 0.10 + self.reverb_damp * 0.48;
+        let feedback = (0.76 + self.reverb_room * 0.20).clamp(0.70, 0.96);
+        let damp = (0.08 + self.reverb_damp * 0.44).clamp(0.06, 0.60);
         let _max_itd_samples = 0.00068 * (self.sample_rate as f32);
         let itd_len = self.itd_buf_l.len();
         // 180 Hz 1-pole high-pass coeff (Mochy Music ReverbAudioProcessor spec: keeps bass drops dry)
@@ -973,9 +973,9 @@ impl SpatialEngine {
                     self.pre_delay_idx = 0;
                 }
 
-                // True Freeverb gain staging (0.045 per side avoids mud & limiter pumping across 8 combs)
-                let tank_l = delayed_l * 0.045;
-                let tank_r = delayed_r * 0.045;
+                // Tuned Freeverb gain staging for clearly audible lush tails on real music (-16 dBFS RMS)
+                let tank_l = delayed_l * 0.068;
+                let tank_r = delayed_r * 0.068;
                 let mut wet_l = 0.0;
                 let mut wet_r = 0.0;
                 for c in &mut self.combs_l {
@@ -993,8 +993,8 @@ impl SpatialEngine {
                 // Slight cross-feed (12%) glues the room naturally while keeping strong 8D localization
                 let room_l = wet_l * 0.88 + wet_r * 0.12;
                 let room_r = wet_r * 0.88 + wet_l * 0.12;
-                let dry = (1.0 - self.reverb_mix * 0.25).max(0.55);
-                let wet_scale = if self.eight_d_enabled { 0.72 } else { 1.05 };
+                let dry = (1.0 - self.reverb_mix * 0.42).max(0.45);
+                let wet_scale = if self.eight_d_enabled { 1.05 } else { 1.25 };
                 let wet = self.reverb_mix * wet_scale;
                 l = l * dry + room_l * wet;
                 r = r * dry + room_r * wet;

@@ -128,6 +128,8 @@ class RustAudioEngine(
         val effectiveWidening = cfg.widening3dEnabled || cfg.dolbyAtmosEnabled
         l.sfy_audio_set_eq_enabled(h, effectiveEqEnabled)
         l.sfy_audio_set_eq_bands(h, bands14, bands14.size.toLong(), cfg.preampDb)
+        val effectiveReverbRoom = if (cfg.reverbRoomPct in 0..100) cfg.reverbRoomPct else cfg.reverbPreset.roomPct
+        val effectiveReverbDamp = if (cfg.reverbDampPct in 0..100) cfg.reverbDampPct else cfg.reverbPreset.dampPct
         l.sfy_audio_set_spatial_config(
             h,
             effectiveWidening,
@@ -136,9 +138,9 @@ class RustAudioEngine(
             cfg.eightDSpeedHz.coerceIn(0.05f, 0.8f),
             cfg.eightDPreset.depthPct,
             cfg.reverbEnabled,
-            cfg.reverbMixPct.coerceIn(0, 80),
-            cfg.reverbPreset.roomPct,
-            cfg.reverbPreset.dampPct,
+            cfg.reverbMixPct.coerceIn(0, 100),
+            effectiveReverbRoom,
+            effectiveReverbDamp,
             cfg.monoEnabled,
         )
         l.sfy_audio_set_lab_config(
