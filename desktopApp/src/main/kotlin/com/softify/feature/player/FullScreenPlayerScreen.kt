@@ -1,7 +1,15 @@
 package com.softify.feature.player
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -120,14 +128,10 @@ fun FullScreenPlayerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to MochyWarmTop,
-                    1f to MochyWarmDeep,
-                ),
-            ),
+            .clipToBounds()
+            .background(Color(0xFF0A0A0C)),
     ) {
-        // Full-bleed blurred cover wash across the entire screen
+        // ONE continuous full-bleed blurred album artwork backdrop adapting to ANY song's real colors
         if (!track?.coverUrl.isNullOrBlank()) {
             AsyncImage(
                 model = track?.coverUrl,
@@ -136,115 +140,80 @@ fun FullScreenPlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = 1.24f
-                        scaleY = 1.24f
+                        scaleX = 1.38f
+                        scaleY = 1.38f
                     }
-                    .blur(84.dp)
-                    .alpha(0.54f),
+                    .blur(100.dp)
+                    .alpha(0.72f),
             )
         }
 
-        // Warm cover-derived vertical atmosphere wash (matches Mochy player & lyrics warmth)
+        // Smooth neutral dark atmospheric veil (zero hardcoded muddy brown, ensures crisp white text)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.00f to Color(0x5252432F),
-                        0.38f to Color(0x9A6E3422),
-                        0.72f to Color(0xC86B2B17),
-                        1.00f to Color(0xE83A1A11),
+                        0.00f to Color(0x40000000),
+                        0.45f to Color(0x66000000),
+                        0.82f to Color(0xA6000000),
+                        1.00f to Color(0xD6000000),
                     ),
                 ),
         )
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left column: Seamless edge-to-edge full-bleed artwork dissolving into warm cover wash
+            // Left column: Seamless full-height artwork dissolving smoothly via DstIn alpha mask (ZERO hard edges!)
             Box(
                 modifier = Modifier
-                    .weight(0.94f)
+                    .weight(0.95f)
                     .fillMaxHeight(),
             ) {
                 if (!track?.coverUrl.isNullOrBlank()) {
-                    // Upper crisp edge-to-edge cover art (no box, no margin, no border)
                     AsyncImage(
                         model = track?.coverUrl,
                         contentDescription = track?.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.72f)
-                            .align(Alignment.TopCenter),
-                    )
-                    // Soft blurred bottom bleed continuation
-                    AsyncImage(
-                        model = track?.coverUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.52f)
-                            .align(Alignment.BottomCenter)
-                            .graphicsLayer {
-                                scaleX = 1.18f
-                                scaleY = 1.18f
-                            }
-                            .blur(60.dp)
-                            .alpha(0.36f),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to MochyWarmTop,
-                                    1f to MochyWarmDeep,
-                                ),
-                            ),
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                // Feather downward smoothly into the ambient blur
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.00f to Color.Black,
+                                        0.38f to Color.Black,
+                                        0.62f to Color.Black.copy(alpha = 0.52f),
+                                        0.80f to Color.Black.copy(alpha = 0.14f),
+                                        0.94f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                                // Feather right edge invisibly into the lyrics/queue pane
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        0.00f to Color.Black,
+                                        0.68f to Color.Black,
+                                        0.88f to Color.Black.copy(alpha = 0.35f),
+                                        1.00f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            },
                     )
                 }
 
-                // Multi-stop vertical gradient scrim dissolving artwork seamlessly into warm wash
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.00f to Color(0x2E000000),
-                                0.34f to Color(0x00000000),
-                                0.48f to Color(0x4C8C7E76),
-                                0.58f to Color(0xBF806A60),
-                                0.72f to Color(0xDC6E3422),
-                                0.88f to Color(0xEC4E2316),
-                                1.00f to Color(0xF63A1A11),
-                            ),
-                        ),
-                )
-
-                // Soft right-edge dissolve so left cover merges invisibly into lyrics pane
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(88.dp)
-                        .align(Alignment.CenterEnd)
-                        .background(
-                            Brush.horizontalGradient(
-                                0f to Color.Transparent,
-                                1f to Color(0x7A4B2316),
-                            ),
-                        ),
-                )
-
-                // Subtle top drag/status pill hint matching player.jpg
+                // Subtle top handle pill matching player.jpg
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 18.dp)
-                        .width(86.dp)
+                        .width(64.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0x55FFFFFF)),
+                        .background(Color(0x55FFFFFF))
+                        .clickable(onClick = onClose),
                 )
 
                 // Foreground controls floating seamlessly over the soft gradient fade
@@ -496,78 +465,40 @@ fun FullScreenPlayerScreen(
 
                     Spacer(Modifier.height(28.dp))
 
-                    // Clean subtle bottom pill bar: • ○ ○ | Queue | Audio Lab | Playlist | Car Mode | sink name
+                    // Minimalist frosted bottom pill bar matching player.jpg
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(50))
                             .background(BottomBarFill)
-                            .border(1.dp, BottomBarBorder, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .border(1.dp, BottomBarBorder, RoundedCornerShape(50))
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // 3 tiny page dot indicators (• ○ ○)
+                        // Pager dots (Player · Lyrics/Queue)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 6.dp),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White),
+                                    .background(if (!showQueue) Color.White else Color(0x4DFFFFFF)),
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(5.dp)
+                                    .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0x4DFFFFFF)),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x4DFFFFFF)),
+                                    .background(if (showQueue) Color.White else Color(0x4DFFFFFF)),
                             )
                         }
 
-                        // Compact subtle actions
+                        // Output device name
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            PillBarAction(
-                                icon = Icons.Rounded.QueueMusic,
-                                label = "Queue",
-                                active = showQueue,
-                                activeColor = tokens.accent,
-                                onClick = { showQueue = !showQueue },
-                            )
-                            PillBarAction(
-                                icon = Icons.Rounded.GraphicEq,
-                                label = "Audio Lab",
-                                onClick = onOpenAudioLab,
-                            )
-                            PillBarAction(
-                                icon = Icons.Rounded.PlaylistAdd,
-                                label = "Playlist",
-                                onClick = onAddToPlaylist,
-                            )
-                            PillBarAction(
-                                icon = Icons.Rounded.DirectionsCar,
-                                label = "Car Mode",
-                                onClick = onOpenCarMode,
-                            )
-                        }
-
-                        // Exact output sink name (e.g. Rockerz 421)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .padding(start = 6.dp)
-                                .weight(1f, fill = false),
+                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 10.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Headphones,
@@ -585,14 +516,43 @@ fun FullScreenPlayerScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+
+                        // Compact icon-only actions
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FrostedCircleButton(
+                                icon = Icons.Rounded.QueueMusic,
+                                contentDescription = "Queue",
+                                tint = if (showQueue) tokens.accent else Color.White,
+                                sizeDp = 28,
+                                iconSizeDp = 15,
+                                onClick = { showQueue = !showQueue },
+                            )
+                            FrostedCircleButton(
+                                icon = Icons.Rounded.GraphicEq,
+                                contentDescription = "Audio Lab",
+                                sizeDp = 28,
+                                iconSizeDp = 15,
+                                onClick = onOpenAudioLab,
+                            )
+                            FrostedCircleButton(
+                                icon = Icons.Rounded.PlaylistAdd,
+                                contentDescription = "Add to playlist",
+                                sizeDp = 28,
+                                iconSizeDp = 15,
+                                onClick = onAddToPlaylist,
+                            )
+                        }
                     }
                 }
             }
 
-            // Right column: Clean warm synced lyrics canvas + subtle chrome controls
+            // Right column: EXCLUSIVE Lyrics OR Queue pane (never squeezes both together!)
             Column(
                 modifier = Modifier
-                    .weight(1.06f)
+                    .weight(1.05f)
                     .fillMaxHeight()
                     .padding(top = 16.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -601,9 +561,47 @@ fun FullScreenPlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Clean segmented switcher: Lyrics / Queue
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0x1EFFFFFF))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (!showQueue) Color(0x36FFFFFF) else Color.Transparent)
+                                .clickable { showQueue = false }
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "Lyrics",
+                                color = if (!showQueue) Color.White else Color(0xA6FFFFFF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (showQueue) Color(0x36FFFFFF) else Color.Transparent)
+                                .clickable { showQueue = true }
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "Queue",
+                                color = if (showQueue) Color.White else Color(0xA6FFFFFF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -623,14 +621,6 @@ fun FullScreenPlayerScreen(
                             onClick = onOpenScreensaver,
                         )
                         FrostedCircleButton(
-                            icon = Icons.Rounded.QueueMusic,
-                            contentDescription = "Queue",
-                            tint = if (showQueue) tokens.accent else Color.White,
-                            sizeDp = 34,
-                            iconSizeDp = 17,
-                            onClick = { showQueue = !showQueue },
-                        )
-                        FrostedCircleButton(
                             icon = Icons.Rounded.Close,
                             contentDescription = "Close",
                             sizeDp = 34,
@@ -640,19 +630,35 @@ fun FullScreenPlayerScreen(
                     }
                 }
 
-                Box(
+                AnimatedContent(
+                    targetState = showQueue,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                ) {
-                    LyricsCanvas(
-                        lyrics = state.lyrics,
-                        positionMs = state.positionMs,
-                        onSeek = onSeek,
-                    )
+                ) { showingQueue ->
+                    if (showingQueue) {
+                        QueueSheet(
+                            queue = state.queue,
+                            currentIndex = state.currentIndex,
+                            onJumpTo = onQueueJumpTo,
+                            onReorder = onQueueReorder,
+                            onRemove = onQueueRemove,
+                            onShuffleUpcoming = onQueueShuffleUpcoming,
+                            onClearUpcoming = onQueueClearUpcoming,
+                            onClose = { showQueue = false },
+                            embeddedInPlayer = true,
+                        )
+                    } else {
+                        LyricsCanvas(
+                            lyrics = state.lyrics,
+                            positionMs = state.positionMs,
+                            onSeek = onSeek,
+                        )
+                    }
                 }
 
-                if (nextTrack != null) {
+                if (!showQueue && nextTrack != null) {
                     Row(
                         modifier = Modifier
                             .padding(start = 28.dp, end = 24.dp, top = 6.dp)
@@ -705,20 +711,6 @@ fun FullScreenPlayerScreen(
                     }
                 }
             }
-        }
-
-        if (showQueue) {
-            QueueSheet(
-                queue = state.queue,
-                currentIndex = state.currentIndex,
-                onJumpTo = onQueueJumpTo,
-                onReorder = onQueueReorder,
-                onRemove = onQueueRemove,
-                onShuffleUpcoming = onQueueShuffleUpcoming,
-                onClearUpcoming = onQueueClearUpcoming,
-                onClose = { showQueue = false },
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
         }
     }
 }

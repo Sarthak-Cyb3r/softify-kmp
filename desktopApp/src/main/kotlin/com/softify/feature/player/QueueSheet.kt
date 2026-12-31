@@ -77,6 +77,7 @@ fun QueueSheet(
     onClearUpcoming: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embeddedInPlayer: Boolean = false,
 ) {
     val tokens = SoftifyTokens.current
     val hasValidCurrent = currentIndex in queue.indices
@@ -103,18 +104,24 @@ fun QueueSheet(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(368.dp)
-            .background(QueuePanelBg)
-            .drawBehind {
-                val stroke = 1.dp.toPx()
-                drawLine(
-                    color = QueueBorder,
-                    start = Offset(stroke / 2f, 0f),
-                    end = Offset(stroke / 2f, size.height),
-                    strokeWidth = stroke,
-                )
-            }
-            .padding(horizontal = 18.dp, vertical = 20.dp),
+            .then(if (embeddedInPlayer) Modifier.fillMaxWidth() else Modifier.width(368.dp))
+            .background(if (embeddedInPlayer) Color.Transparent else QueuePanelBg)
+            .then(
+                if (embeddedInPlayer) {
+                    Modifier
+                } else {
+                    Modifier.drawBehind {
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = QueueBorder,
+                            start = Offset(stroke / 2f, 0f),
+                            end = Offset(stroke / 2f, size.height),
+                            strokeWidth = stroke,
+                        )
+                    }
+                },
+            )
+            .padding(horizontal = if (embeddedInPlayer) 24.dp else 18.dp, vertical = if (embeddedInPlayer) 12.dp else 20.dp),
     ) {
         // Header
         Row(

@@ -178,10 +178,10 @@ fun LyricsCanvas(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = 28.dp,
-                end = 32.dp,
-                top = 48.dp,
-                bottom = 84.dp,
+                start = 24.dp,
+                end = 36.dp,
+                top = 56.dp,
+                bottom = 96.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier
@@ -217,10 +217,10 @@ fun LyricsCanvas(
 
                 val targetAlpha = when {
                     isActive -> 1.0f
-                    distance == 1 -> 0.34f
-                    distance == 2 -> 0.26f
-                    distance == 3 -> 0.21f
-                    else -> 0.18f
+                    distance == 1 -> 0.48f
+                    distance == 2 -> 0.34f
+                    distance == 3 -> 0.26f
+                    else -> 0.20f
                 }
                 val targetScale = when {
                     isActive -> 1.0f
@@ -261,7 +261,7 @@ fun LyricsCanvas(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSeek(line.timestampMs) }
-                            .padding(vertical = 2.dp)
+                            .padding(vertical = 2.dp, horizontal = 4.dp)
                             .graphicsLayer {
                                 alpha = animatedAlpha
                                 scaleX = animatedScale
@@ -277,16 +277,18 @@ fun LyricsCanvas(
                         } else {
                             Text(
                                 text = line.text.trim(),
+                                softWrap = true,
+                                modifier = Modifier.fillMaxWidth(),
                                 style = TextStyle(
                                     color = Color.White,
-                                    fontSize = if (isActive) 28.sp else 24.sp,
+                                    fontSize = if (isActive) 26.sp else 22.sp,
                                     lineHeight = if (isActive) 34.sp else 30.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                                     shadow = if (isActive) {
                                         Shadow(
-                                            color = Color(0x3DFFFFFF),
+                                            color = Color(0x40FFFFFF),
                                             offset = Offset.Zero,
-                                            blurRadius = 14f,
+                                            blurRadius = 16f,
                                         )
                                     } else {
                                         null
