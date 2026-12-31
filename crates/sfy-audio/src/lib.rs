@@ -376,21 +376,22 @@ impl AudioSink for CpalSink {
             };
 
             match build_stream(shared_consumer.clone(), stream_needs_reopen.clone()) {
-                Ok(mut active_stream) => {
+                Ok(stream) => {
+                    let mut active_stream: Option<cpal::Stream> = Some(stream);
                     let _ = init_tx.send(Ok(()));
                     loop {
                         match stop_rx.recv_timeout(Duration::from_millis(250)) {
                             Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                                 if stream_needs_reopen.swap(false, Ordering::SeqCst) {
-                                    drop(active_stream);
+                                    drop(active_stream.take());
                                     std::thread::sleep(Duration::from_millis(120));
                                     match build_stream(
                                         shared_consumer.clone(),
                                         stream_needs_reopen.clone(),
                                     ) {
                                         Ok(new_stream) => {
-                                            active_stream = new_stream;
+                                            active_stream = Some(new_stream);
                                             tracing::info!("cpal output stream recovered cleanly");
                                         }
                                         Err(e) => {
@@ -402,6 +403,7 @@ impl AudioSink for CpalSink {
                             }
                         }
                     }
+                    drop(active_stream);
                 }
                 Err(e) => {
                     let _ = init_tx.send(Err(e));
