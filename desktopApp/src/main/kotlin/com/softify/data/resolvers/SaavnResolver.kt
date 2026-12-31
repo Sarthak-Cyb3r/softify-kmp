@@ -30,7 +30,7 @@ class SaavnResolver(
             header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
         }.bodyAsText()
         val results = HttpClientFactory.json.parseToJsonElement(raw).jsonObject["results"]?.jsonArray
-            ?: return@runCatching null
+            ?: emptyList()
 
         var bestScore = 0.62f
         var bestEnc: String? = null
@@ -52,6 +52,50 @@ class SaavnResolver(
                 bestScore = maxOf(bestScore, score)
                 bestEnc = enc
                 best320 = is320
+            }
+        }
+        // Fallback when search.getResults returns empty (common on JioSaavn geo/web6dot0):
+        // resolve matching album IDs via autocomplete.get -> content.getAlbumDetails.
+        if (bestEnc == null) {
+            val acUrl = "https://www.jiosaavn.com/api.php?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=$q"
+            val acRaw = runCatching {
+                http.get(acUrl) {
+                    header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
+                }.bodyAsText()
+            }.getOrNull()
+            val albumIds = acRaw?.let {
+                runCatching {
+                    HttpClientFactory.json.parseToJsonElement(it).jsonObject["albums"]?.jsonObject?.get("data")?.jsonArray
+                        ?.mapNotNull { a -> a.jsonObject["id"]?.jsonPrimitive?.content }
+                        ?.take(3)
+                }.getOrNull()
+            }.orEmpty()
+            for (aid in albumIds) {
+                val albUrl = "https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&_format=json&cc=in&albumid=$aid"
+                val albRaw = runCatching {
+                    http.get(albUrl) {
+                        header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36")
+                    }.bodyAsText()
+                }.getOrNull() ?: continue
+                val songs = runCatching {
+                    HttpClientFactory.json.parseToJsonElement(albRaw).jsonObject["songs"]?.jsonArray
+                }.getOrNull() ?: continue
+                for (s in songs) {
+                    val so = s.jsonObject
+                    val title = unescape(so["song"]?.jsonPrimitive?.content.orEmpty())
+                    val album = unescape(so["album"]?.jsonPrimitive?.content.orEmpty())
+                    val durMs = (so["duration"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) * 1000L
+                    val artists = unescape(so["primary_artists"]?.jsonPrimitive?.content.orEmpty())
+                    val enc = so["encrypted_media_url"]?.jsonPrimitive?.content ?: continue
+                    val score = scoreMatch(track, title, artists, durMs, album)
+                    val is320 = so["320kbps"]?.jsonPrimitive?.content == "true"
+                    val betterQualityTie = bestEnc != null && is320 && !best320 && score >= (bestScore - 0.04f).coerceAtLeast(0.60f)
+                    if (score >= bestScore || betterQualityTie) {
+                        bestScore = maxOf(bestScore, score)
+                        bestEnc = enc
+                        best320 = is320
+                    }
+                }
             }
         }
         val encUrl = bestEnc ?: return@runCatching null
