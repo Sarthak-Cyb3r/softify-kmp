@@ -55,7 +55,7 @@ jobs:
           cp target/release/libsoftify_capi.so dist/lib/
           cp desktopApp/build/libs/*.jar dist/deps/
           cp desktopApp/build/runtime-libs/*.jar dist/deps/
-          printf '#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec java -Djava.library.path="$DIR/lib" -Djna.library.path="$DIR/lib" -cp "$DIR/deps/*" com.softify.MainKt "$@"\n' > dist/softify-kmp
+          printf '#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"\nexec java -Djava.library.path="$DIR/lib" -Djna.library.path="$DIR/lib" -cp "$DIR/deps/*" com.softify.MainKt "$@"\n' > dist/softify-kmp
           chmod +x dist/softify-kmp
 
       - name: Upload Desktop Build Artifact
