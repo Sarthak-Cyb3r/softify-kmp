@@ -62,6 +62,9 @@ class SoftifyPlaybackController(
     private var expectingInitialSeq: Boolean = false
     private var hasLoadedCurrentStream: Boolean = false
     private var lastPersistMs: Long = 0L
+    private var retryAttemptsForTrack: Int = 0
+    private var lastRetryMs: Long = 0L
+    private var userPaused: Boolean = false
 
     private val initialAudioLab = AudioLabPersistence.decode(db.getSetting(KEY_AUDIO_LAB))
     private val initialSession = SessionSnapshot.decode(db.getSetting(KEY_SESSION))
@@ -91,6 +94,7 @@ class SoftifyPlaybackController(
                 val cur = _state.value
                 if (snap.trackSeq != lastEngineSeq && snap.status == EngineStatus.PLAYING) {
                     lastEngineSeq = snap.trackSeq
+                    retryAttemptsForTrack = 0
                     if (expectingInitialSeq) {
                         expectingInitialSeq = false
                     } else {
@@ -98,9 +102,14 @@ class SoftifyPlaybackController(
                     }
                 } else if (snap.status == EngineStatus.PLAYING && expectingInitialSeq) {
                     expectingInitialSeq = false
-                } else if (snap.status == EngineStatus.STOPPED && cur.isPlaying) {
-                    onNaturalTrackAdvance()
-                } else if (snap.status == EngineStatus.ERROR && cur.currentTrack != null) {
+                } else if (snap.status == EngineStatus.STOPPED && cur.isPlaying && !userPaused && !expectingInitialSeq) {
+                    val prematureStop = cur.durationMs > 20_000L && snap.positionMs + 8_000L < cur.durationMs
+                    if (prematureStop && retryAttemptsForTrack < 4) {
+                        retryCurrentFresh(snap.positionMs)
+                    } else {
+                        onNaturalTrackAdvance()
+                    }
+                } else if (snap.status == EngineStatus.ERROR && cur.currentTrack != null && !userPaused && !expectingInitialSeq) {
                     retryCurrentFresh(snap.positionMs)
                 }
                 _state.value = _state.value.copy(
@@ -144,10 +153,12 @@ class SoftifyPlaybackController(
     fun togglePlayPause() {
         val cur = _state.value
         if (cur.isPlaying) {
+            userPaused = true
             engine.pause()
             _state.value = cur.copy(isPlaying = false)
             persistSession()
         } else if (cur.currentTrack != null) {
+            userPaused = false
             if (!hasLoadedCurrentStream) {
                 loadCurrent(resumePosMs = cur.positionMs)
             } else {
@@ -335,6 +346,8 @@ class SoftifyPlaybackController(
         engine.clearNext()
         hasLoadedCurrentStream = true
         expectingInitialSeq = true
+        userPaused = false
+        retryAttemptsForTrack = 0
         _state.value = _state.value.copy(
             currentTrack = track,
             positionMs = resumePosMs.coerceAtLeast(0L),
@@ -366,11 +379,23 @@ class SoftifyPlaybackController(
 
     private fun retryCurrentFresh(resumePosMs: Long) {
         val track = queueManager.currentTrack ?: return
+        val now = System.currentTimeMillis()
+        val backoffMs = when (retryAttemptsForTrack) {
+            0 -> 400L
+            1 -> 1_200L
+            else -> 2_500L
+        }
+        if (retryAttemptsForTrack >= 4 || now - lastRetryMs < backoffMs) return
+        retryAttemptsForTrack += 1
+        lastRetryMs = now
         val gen = ++activePlayGen
+        expectingInitialSeq = true
         playJob?.cancel()
         playJob = scope.launch {
+            kotlinx.coroutines.delay(backoffMs)
+            if (gen != activePlayGen || userPaused) return@launch
             val stream = resolver.resolve(track, forceFresh = true) ?: return@launch
-            if (gen != activePlayGen) return@launch
+            if (gen != activePlayGen || userPaused) return@launch
             _state.value = _state.value.copy(activeStream = stream)
             if (engine.loadAndPlay(stream, track.durationMs) && resumePosMs > 1_000L) {
                 engine.seek(resumePosMs)

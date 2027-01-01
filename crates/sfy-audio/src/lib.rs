@@ -253,70 +253,77 @@ impl AudioSink for CpalSink {
     ) -> Result<(), EngineError> {
         let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
         let (init_tx, init_rx) = std::sync::mpsc::channel::<Result<(), EngineError>>();
-        let channels = self.channels;
-        let sample_rate = self.sample_rate;
+        let channels = self.channels.max(1);
+        let sample_rate = self.sample_rate.max(8_000);
 
-        std::thread::spawn(move || {
-            use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-            let shared_consumer = Arc::new(Mutex::new(Some(consumer)));
-            let stream_needs_reopen = Arc::new(AtomicBool::new(false));
-            let build_stream = |shared_consumer: Arc<Mutex<Option<rtrb::Consumer<f32>>>>,
-                                stream_needs_reopen: Arc<AtomicBool>|
-             -> Result<cpal::Stream, EngineError> {
-                let host = cpal::default_host();
-                let device = host
-                    .default_output_device()
-                    .ok_or_else(|| EngineError::Output("no default output device".into()))?;
-                let candidates = [
-                    cpal::BufferSize::Fixed(1024),
-                    cpal::BufferSize::Fixed(2048),
-                    cpal::BufferSize::Default,
-                ];
-                let mut stream_res: Option<cpal::Stream> = None;
-                let mut last_err: Option<EngineError> = None;
-                for buffer_size in candidates {
-                    let config = cpal::StreamConfig {
-                        channels,
-                        sample_rate: cpal::SampleRate(sample_rate),
-                        buffer_size,
-                    };
-                    let mut eq = Equalizer14::new(sample_rate, channels);
-                    let mut spatial = SpatialEngine::new(sample_rate, channels);
-                    let mut lab = AudioLabDsp::new(sample_rate, channels);
-                    let mut master_limiter = MasterLimiter::new(sample_rate, channels);
-                    let consumer_slot = shared_consumer.clone();
-                    let err_flag = stream_needs_reopen.clone();
-                    let paused_cb = paused.clone();
-                    let flush_cb = seek_flush.clone();
-                    let delivered_cb = delivered_samples.clone();
-                    let eq_cb = eq_state.clone();
-                    let spatial_cb = spatial_state.clone();
-                    let lab_cb = lab_state.clone();
-                    match device.build_output_stream(
-                        &config,
-                        move |data: &mut [f32], _| {
-                            if flush_cb.swap(false, Ordering::SeqCst) {
-                                if let Ok(mut guard) = consumer_slot.try_lock() {
-                                    if let Some(ref mut c) = *guard {
-                                        while c.pop().is_ok() {}
+        // Dedicated DSP worker thread keeps ALL EQ/8D/Reverb/Limiter math AND stream recovery
+        // completely OFF PipeWire's real-time audio callback. The RT callback is 100% wait-free
+        // and lock-free: it only pops pre-processed f32 samples from `rt_ring`.
+        std::thread::Builder::new()
+            .name("sfy-dsp-out".into())
+            .spawn(move || {
+                use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+                let rt_cap = (sample_rate as usize) * (channels as usize) * 2 / 5; // 400 ms cushion
+                let rt_cap = rt_cap.max(channels as usize * 8192);
+
+                let open_rt_stream = |rt_cons: rtrb::Consumer<f32>,
+                                      rt_flush: Arc<AtomicBool>,
+                                      paused_cb: Arc<AtomicBool>,
+                                      delivered_cb: Arc<AtomicU64>,
+                                      err_flag: Arc<AtomicBool>|
+                 -> Result<cpal::Stream, EngineError> {
+                    let host = cpal::default_host();
+                    let device = host
+                        .default_output_device()
+                        .ok_or_else(|| EngineError::Output("no default output device".into()))?;
+                    // Prefer 4096-frame (85 ms) buffer for rock-solid Bluetooth A2DP & multitasking.
+                    let candidates = [
+                        cpal::BufferSize::Fixed(4096),
+                        cpal::BufferSize::Fixed(2048),
+                        cpal::BufferSize::Default,
+                    ];
+                    let rt_cons_cell = Arc::new(Mutex::new(Some(rt_cons)));
+                    let mut last_err: Option<EngineError> = None;
+                    for buffer_size in candidates {
+                        let config = cpal::StreamConfig {
+                            channels,
+                            sample_rate: cpal::SampleRate(sample_rate),
+                            buffer_size,
+                        };
+                        let mut local_cons: Option<rtrb::Consumer<f32>> = None;
+                        let cell_clone = rt_cons_cell.clone();
+                        let flush_clone = rt_flush.clone();
+                        let paused_clone = paused_cb.clone();
+                        let delivered_clone = delivered_cb.clone();
+                        let err_clone = err_flag.clone();
+                        match device.build_output_stream(
+                            &config,
+                            move |data: &mut [f32], _| {
+                                // One-time handoff into RT-local Option (zero lock ever again!).
+                                if local_cons.is_none() {
+                                    if let Ok(mut g) = cell_clone.try_lock() {
+                                        local_cons = g.take();
                                     }
                                 }
-                                delivered_cb.store(0, Ordering::SeqCst);
-                                data.fill(0.0);
-                                return;
-                            }
-                            if paused_cb.load(Ordering::Relaxed) {
-                                data.fill(0.0);
-                                return;
-                            }
-                            let mut count = 0u64;
-                            if let Ok(mut guard) = consumer_slot.try_lock() {
-                                if let Some(ref mut c) = *guard {
+                                if flush_clone.swap(false, Ordering::SeqCst) {
+                                    if let Some(ref mut c) = local_cons {
+                                        while c.pop().is_ok() {}
+                                    }
+                                    data.fill(0.0);
+                                    return;
+                                }
+                                if paused_clone.load(Ordering::Relaxed) {
+                                    data.fill(0.0);
+                                    return;
+                                }
+                                let mut popped = 0u64;
+                                if let Some(ref mut c) = local_cons {
                                     for sample in data.iter_mut() {
                                         match c.pop() {
                                             Ok(v) => {
                                                 *sample = v;
-                                                count += 1;
+                                                popped += 1;
                                             }
                                             Err(_) => *sample = 0.0,
                                         }
@@ -324,96 +331,164 @@ impl AudioSink for CpalSink {
                                 } else {
                                     data.fill(0.0);
                                 }
-                            } else {
-                                data.fill(0.0);
-                            }
-                            if count > 0 {
-                                if lab_cb.is_bit_perfect() {
-                                    for s in data.iter_mut() {
-                                        if !s.is_finite() {
-                                            *s = 0.0;
-                                        } else {
-                                            *s = s.clamp(-1.0, 1.0);
-                                        }
-                                    }
-                                } else {
-                                    eq.sync_from(&eq_cb);
-                                    eq.process_interleaved_raw(data);
-                                    spatial.sync_from(&spatial_cb);
-                                    spatial.process_interleaved_raw(data);
-                                    let master_vol = eq_cb.master_volume();
-                                    lab.sync_from(&lab_cb);
-                                    lab.process_interleaved(data, master_vol, &lab_cb);
-                                    master_limiter.process_with_volume(data, master_vol);
+                                if popped > 0 {
+                                    delivered_clone.fetch_add(popped, Ordering::Relaxed);
                                 }
-                            }
-                            delivered_cb.fetch_add(count, Ordering::Relaxed);
-                        },
-                        move |err| {
-                            tracing::warn!(error = %err, "cpal stream error — scheduling auto-recovery");
-                            err_flag.store(true, Ordering::SeqCst);
-                        },
-                        None,
-                    ) {
-                        Ok(s) => {
-                            stream_res = Some(s);
-                            break;
-                        }
-                        Err(e) => {
-                            last_err = Some(EngineError::Output(e.to_string()));
+                            },
+                            move |err| {
+                                tracing::warn!(
+                                    error = %err,
+                                    "cpal stream error — scheduling seamless reopen"
+                                );
+                                err_clone.store(true, Ordering::SeqCst);
+                            },
+                            None,
+                        ) {
+                            Ok(stream) => match stream.play() {
+                                Ok(()) => return Ok(stream),
+                                Err(e) => last_err = Some(EngineError::Output(e.to_string())),
+                            },
+                            Err(e) => last_err = Some(EngineError::Output(e.to_string())),
                         }
                     }
-                }
-                let stream = stream_res.ok_or_else(|| {
-                    last_err.unwrap_or_else(|| {
-                        EngineError::Output("failed to open output stream".into())
-                    })
-                })?;
-                stream
-                    .play()
-                    .map_err(|e| EngineError::Output(e.to_string()))?;
-                Ok(stream)
-            };
+                    Err(last_err
+                        .unwrap_or_else(|| EngineError::Output("failed to open output stream".into())))
+                };
 
-            match build_stream(shared_consumer.clone(), stream_needs_reopen.clone()) {
-                Ok(stream) => {
-                    let mut active_stream: Option<cpal::Stream> = Some(stream);
-                    let _ = init_tx.send(Ok(()));
-                    loop {
-                        match stop_rx.recv_timeout(Duration::from_millis(250)) {
-                            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                                if stream_needs_reopen.swap(false, Ordering::SeqCst) {
-                                    drop(active_stream.take());
-                                    std::thread::sleep(Duration::from_millis(120));
-                                    match build_stream(
-                                        shared_consumer.clone(),
-                                        stream_needs_reopen.clone(),
-                                    ) {
-                                        Ok(new_stream) => {
-                                            active_stream = Some(new_stream);
-                                            tracing::info!("cpal output stream recovered cleanly");
-                                        }
-                                        Err(e) => {
-                                            tracing::warn!(error = %e, "cpal auto-recovery retry queued");
-                                            stream_needs_reopen.store(true, Ordering::SeqCst);
-                                        }
-                                    }
-                                }
+                let (mut rt_prod, rt_cons) = RingBuffer::<f32>::new(rt_cap);
+                let mut rt_flush = Arc::new(AtomicBool::new(false));
+                let err_flag = Arc::new(AtomicBool::new(false));
+
+                let mut active_stream: Option<cpal::Stream> = match open_rt_stream(
+                    rt_cons,
+                    rt_flush.clone(),
+                    paused.clone(),
+                    delivered_samples.clone(),
+                    err_flag.clone(),
+                ) {
+                    Ok(s) => {
+                        let _ = init_tx.send(Ok(()));
+                        Some(s)
+                    }
+                    Err(e) => {
+                        let _ = init_tx.send(Err(e));
+                        return;
+                    }
+                };
+
+                let mut raw_cons = consumer;
+                let mut eq = Equalizer14::new(sample_rate, channels);
+                let mut spatial = SpatialEngine::new(sample_rate, channels);
+                let mut lab = AudioLabDsp::new(sample_rate, channels);
+                let mut master_limiter = MasterLimiter::new(sample_rate, channels);
+
+                let block_samples = (channels as usize) * 512; // ~10.6 ms per DSP block
+                let mut block = Vec::with_capacity(block_samples);
+
+                loop {
+                    // Check stop signal without blocking hot DSP loop.
+                    match stop_rx.try_recv() {
+                        Ok(()) | Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                        Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                    }
+
+                    // Seamless output stream recovery on PipeWire/Bluetooth sink reset:
+                    // swaps ONLY the tiny RT ring while keeping the 12s raw decode ring untouched.
+                    if err_flag.swap(false, Ordering::SeqCst) {
+                        drop(active_stream.take());
+                        std::thread::sleep(Duration::from_millis(120));
+                        let (new_prod, new_cons) = RingBuffer::<f32>::new(rt_cap);
+                        let new_flush = Arc::new(AtomicBool::new(false));
+                        match open_rt_stream(
+                            new_cons,
+                            new_flush.clone(),
+                            paused.clone(),
+                            delivered_samples.clone(),
+                            err_flag.clone(),
+                        ) {
+                            Ok(s) => {
+                                rt_prod = new_prod;
+                                rt_flush = new_flush;
+                                active_stream = Some(s);
+                                tracing::info!("cpal output stream seamlessly reopened");
+                            }
+                            Err(e) => {
+                                tracing::warn!(error = %e, "cpal reopen failed — will retry");
+                                err_flag.store(true, Ordering::SeqCst);
+                                std::thread::sleep(Duration::from_millis(200));
+                                continue;
                             }
                         }
                     }
-                    drop(active_stream);
+
+                    if seek_flush.swap(false, Ordering::SeqCst) {
+                        while raw_cons.pop().is_ok() {}
+                        rt_flush.store(true, Ordering::SeqCst);
+                        delivered_samples.store(0, Ordering::SeqCst);
+                        block.clear();
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    }
+
+                    if paused.load(Ordering::Relaxed) {
+                        std::thread::sleep(Duration::from_millis(8));
+                        continue;
+                    }
+
+                    // Keep RT ring topped up; yield gently if already full.
+                    let free = rt_prod.slots();
+                    if free < channels as usize * 128 {
+                        std::thread::sleep(Duration::from_millis(3));
+                        continue;
+                    }
+
+                    block.clear();
+                    let target = free.min(block_samples);
+                    for _ in 0..target {
+                        match raw_cons.pop() {
+                            Ok(v) => block.push(v),
+                            Err(_) => break,
+                        }
+                    }
+                    // Align to complete stereo frames so L/R never swap.
+                    let aligned = (block.len() / channels as usize) * channels as usize;
+                    if aligned == 0 {
+                        std::thread::sleep(Duration::from_millis(3));
+                        continue;
+                    }
+                    block.truncate(aligned);
+
+                    if lab_state.is_bit_perfect() {
+                        for s in block.iter_mut() {
+                            *s = if s.is_finite() {
+                                s.clamp(-1.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                        }
+                    } else {
+                        eq.sync_from(&eq_state);
+                        eq.process_interleaved_raw(&mut block);
+                        spatial.sync_from(&spatial_state);
+                        spatial.process_interleaved_raw(&mut block);
+                        let master_vol = eq_state.master_volume();
+                        lab.sync_from(&lab_state);
+                        lab.process_interleaved(&mut block, master_vol, &lab_state);
+                        master_limiter.process_with_volume(&mut block, master_vol);
+                    }
+
+                    for s in block.drain(..) {
+                        let _ = rt_prod.push(s);
+                    }
                 }
-                Err(e) => {
-                    let _ = init_tx.send(Err(e));
-                }
-            }
-        });
+
+                drop(active_stream);
+            })
+            .map_err(|e| EngineError::Output(e.to_string()))?;
 
         init_rx
             .recv()
-            .map_err(|_| EngineError::Output("cpal thread exited".into()))??;
+            .map_err(|_| EngineError::Output("cpal dsp thread exited".into()))??;
         self.stop_tx = Some(stop_tx);
         Ok(())
     }
@@ -1170,7 +1245,8 @@ fn run_decode_loop(
         return;
     }
 
-    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 4;
+    // 12-second raw PCM pre-buffer absorbs multitasking spikes, video bandwidth bursts, and 429 retries.
+    let ring_cap_samples = (out_rate as usize) * (out_channels as usize) * 12;
     let (mut prod, cons) = RingBuffer::<f32>::new(ring_cap_samples);
     let delivered_samples = Arc::new(AtomicU64::new(0));
     let seek_flush = Arc::new(AtomicBool::new(false));
