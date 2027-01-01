@@ -91,8 +91,14 @@ class SoftifyPlaybackController(
         // Apply saved Audio Lab DSP immediately on startup so effects work before opening Audio Lab
         engine.applyAudioLab(initialAudioLab)
         if (initialSession != null) {
-            queueManager.setQueue(initialSession.queue, initialSession.currentIndex)
-            initialSession.currentTrack?.let(::fetchLyricsFor)
+            val cachedQueue = initialSession.queue.map { spotifyArtwork?.applyCached(it) ?: it }
+            queueManager.setQueue(cachedQueue, initialSession.currentIndex)
+            val cur = queueManager.currentTrack
+            _state.value = _state.value.copy(currentTrack = cur, queue = cachedQueue)
+            cur?.let {
+                fetchLyricsFor(it)
+                resolveSpotifyCoverFor(it)
+            }
         }
         scope.launch {
             engine.snapshot.collect { snap ->
@@ -350,6 +356,7 @@ class SoftifyPlaybackController(
                     }
                     if (queueManager.peekNext() != null) prefetchNext()
                     fetchLyricsFor(next)
+                    resolveSpotifyCoverFor(next)
                     return@withLock
                 }
                 val seed = queueManager.currentTrack
@@ -384,8 +391,9 @@ class SoftifyPlaybackController(
         isRetrying = false
         prefetchedTrackId = null
         prefetchedStream = null
+        val preTrack = spotifyArtwork?.applyCached(track) ?: track
         _state.value = _state.value.copy(
-            currentTrack = track,
+            currentTrack = preTrack,
             positionMs = resumePosMs.coerceAtLeast(0L),
             durationMs = track.durationMs,
             isBuffering = true,

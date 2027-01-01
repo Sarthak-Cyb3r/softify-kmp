@@ -255,12 +255,20 @@ fun main() = application {
         LaunchedEffect(Unit) {
             controller.setOutputDeviceName(PipeWireDeviceProbe.activeSinkName())
         }
-        LaunchedEffect(state.currentTrack, state.likedIds) {
-            likes = db.listLikes()
-            history = db.listHistory()
+        LaunchedEffect(state.currentTrack, state.likedIds, spotifyOnlyArtwork) {
+            val rawLikes = db.listLikes()
+            val rawHistory = db.listHistory()
+            likes = rawLikes.map(spotifyArtwork::applyCached)
+            history = rawHistory.map(spotifyArtwork::applyCached)
             mpris.publishNowPlaying(state.currentTrack, state.isPlaying)
+            if (rawHistory.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(spotifyArtwork.applyCached(it).coverUrl) }) {
+                history = spotifyArtwork.enrichTracks(rawHistory, maxLookups = 16)
+            }
+            if (rawLikes.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(spotifyArtwork.applyCached(it).coverUrl) }) {
+                likes = spotifyArtwork.enrichTracks(rawLikes, maxLookups = 12)
+            }
         }
-        LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size, spotifyClientId, spotifyClientSecret, spotifyOnlyArtwork) {
+        LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size, spotifyOnlyArtwork) {
             isLoadingRecs = true
             val rawFeed = recommendationEngine.generateHomeFeed(
                 mood = selectedMood,
@@ -268,14 +276,17 @@ fun main() = application {
                 likes = likes,
                 desiredCount = 18,
             )
-            homeRecommendations = spotifyArtwork.enrichTracks(rawFeed, maxLookups = 10)
+            // Show cached Spotify covers immediately, then backfill missing ones via keyless Pathfinder.
+            homeRecommendations = rawFeed.map(spotifyArtwork::applyCached)
             isLoadingRecs = false
+            val enriched = spotifyArtwork.enrichTracks(rawFeed, maxLookups = 18)
+            if (enriched != homeRecommendations) homeRecommendations = enriched
         }
-        LaunchedEffect(searchResults, spotifyClientId, spotifyClientSecret, spotifyOnlyArtwork) {
-            if (searchResults.isNotEmpty() && spotifyArtwork.hasCredentials() &&
+        LaunchedEffect(searchResults, spotifyOnlyArtwork) {
+            if (searchResults.isNotEmpty() &&
                 searchResults.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(it.coverUrl) }
             ) {
-                val enriched = spotifyArtwork.enrichTracks(searchResults, maxLookups = 12)
+                val enriched = spotifyArtwork.enrichTracks(searchResults, maxLookups = 18)
                 if (enriched != searchResults) searchResults = enriched
             }
         }
@@ -546,7 +557,7 @@ fun main() = application {
                                     spotifyOnlyArtwork = spotifyOnlyArtwork,
                                     spotifyClientId = spotifyClientId,
                                     spotifyClientSecret = spotifyClientSecret,
-                                    spotifyConnected = spotifyArtwork.hasCredentials(),
+                                    spotifyConnected = spotifyArtwork.isReady(),
                                     onSpotifySettingsChange = { only, cid, csec ->
                                         spotifyOnlyArtwork = only
                                         spotifyClientId = cid

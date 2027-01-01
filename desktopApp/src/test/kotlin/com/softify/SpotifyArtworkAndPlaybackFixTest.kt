@@ -65,7 +65,57 @@ class SpotifyArtworkAndPlaybackFixTest {
     }
 
     @Test
-    fun strictSpotifyOnlyStripsNonSpotifyCoversWhenCredentialsPresent() {
+    fun extractsBestMatchingSpotifyCoverFromPathfinderJson() {
+        val payload = """
+            {
+              "data": {
+                "searchV2": {
+                  "tracksV2": {
+                    "items": [
+                      {
+                        "item": {
+                          "data": {
+                            "name": "Zaalima (Lofi Remix)",
+                            "artists": {"items": [{"profile": {"name": "DJ Test"}}]},
+                            "albumOfTrack": {
+                              "coverArt": {
+                                "sources": [
+                                  {"url": "https://i.scdn.co/image/ab67616d00001e02000000000000000000000001", "width": 300}
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "item": {
+                          "data": {
+                            "name": "Zaalima",
+                            "artists": {"items": [{"profile": {"name": "Arijit Singh"}}, {"profile": {"name": "Harshdeep Kaur"}}]},
+                            "albumOfTrack": {
+                              "coverArt": {
+                                "sources": [
+                                  {"url": "https://i.scdn.co/image/ab67616d00001e02fced3ea9af59ad98c142279e", "width": 300},
+                                  {"url": "https://i.scdn.co/image/ab67616d00004851fced3ea9af59ad98c142279e", "width": 64}
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val url = SpotifyArtworkResolver.extractBestPathfinderCoverUrl(payload, "Zaalima", "Arijit Singh")
+        assertEquals("https://i.scdn.co/image/ab67616d0000b273fced3ea9af59ad98c142279e", url)
+    }
+
+    @Test
+    fun strictSpotifyOnlyStripsNonSpotifyCoversWithoutApiKeys() {
         val t = Track(
             id = "ytm_1",
             sourceId = "ytm_1",
@@ -75,10 +125,9 @@ class SpotifyArtworkAndPlaybackFixTest {
         )
         val resolver = SpotifyArtworkResolver(
             http = com.softify.core.network.HttpClientFactory.create(),
-            clientIdProvider = { "dummy_id" },
-            clientSecretProvider = { "dummy_secret" },
             spotifyOnlyProvider = { true },
         )
+        assertTrue(resolver.isReady())
         assertNull(resolver.applyCached(t).coverUrl)
     }
 

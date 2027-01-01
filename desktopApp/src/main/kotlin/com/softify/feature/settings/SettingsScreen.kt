@@ -953,12 +953,12 @@ private fun SpotifyArtworkSettingsCard(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = if (connected) {
-                        "Connected · 640×640 Spotify CDN only"
+                    text = if (spotifyOnly) {
+                        "Keyless Spotify Pathfinder · 640×640 CDN only (no API key needed)"
                     } else {
-                        "Needs Spotify Client ID & Secret (tap to configure)"
+                        "Off · using provider artwork"
                     },
-                    color = if (connected) LiveGreen else TextSecondary,
+                    color = if (spotifyOnly) LiveGreen else TextSecondary,
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
