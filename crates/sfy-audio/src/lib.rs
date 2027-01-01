@@ -1453,9 +1453,8 @@ fn run_decode_loop(
                     let trim_end_frame = vocal_end_frame
                         .map(|vf| (vf + decay_pad).min(total_tail_frames))
                         .unwrap_or(total_tail_frames);
-                    // Only keep the last target_mix_frames ending at trim_end_frame (preserve minimum 1.5s).
-                    let min_keep_frames = ((out_rate as usize * 3) / 2).min(trim_end_frame);
-                    let mix_tail_frames = target_mix_frames.max(min_keep_frames).min(trim_end_frame);
+                    // Only keep the last target_mix_frames ending at trim_end_frame.
+                    let mix_tail_frames = target_mix_frames.min(trim_end_frame);
                     let pre_roll_end_frame = trim_end_frame.saturating_sub(mix_tail_frames);
 
                     // Play outgoing audio up to the vocal-overlap start point seamlessly (zero jump!).
