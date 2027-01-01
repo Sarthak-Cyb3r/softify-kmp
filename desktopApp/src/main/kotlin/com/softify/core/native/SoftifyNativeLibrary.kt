@@ -104,16 +104,24 @@ interface SoftifyNativeLibrary : Library {
 
     companion object {
         fun tryLoad(): SoftifyNativeLibrary? {
-            val candidates = listOf(
-                File("lib/libsoftify_capi.so").absolutePath,
-                File(System.getProperty("user.home"), ".local/share/softify/lib/libsoftify_capi.so").absolutePath,
-                File("../target/release/libsoftify_capi.so").absolutePath,
-                "softify_capi",
-            )
+            val jnaDir = System.getProperty("jna.library.path")?.trim()?.takeIf { it.isNotEmpty() }
+            val candidates = buildList {
+                if (jnaDir != null) {
+                    jnaDir.split(File.pathSeparator).forEach { dir ->
+                        add(File(dir, "libsoftify_capi.so").absolutePath)
+                    }
+                }
+                add(File(System.getProperty("user.home"), ".local/share/softify-kmp/lib/libsoftify_capi.so").absolutePath)
+                add(File("lib/libsoftify_capi.so").absolutePath)
+                add(File("../target/release/libsoftify_capi.so").absolutePath)
+                add("softify_capi")
+            }.distinct()
             for (path in candidates) {
                 try {
                     if (path.contains("/") && !File(path).exists()) continue
-                    return Native.load(path, SoftifyNativeLibrary::class.java)
+                    val loaded = Native.load(path, SoftifyNativeLibrary::class.java)
+                    System.err.println("[Softify] Loaded native engine: $path")
+                    return loaded
                 } catch (_: Throwable) {
                 }
             }

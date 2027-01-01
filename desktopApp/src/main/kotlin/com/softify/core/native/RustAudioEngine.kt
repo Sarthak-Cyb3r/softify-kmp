@@ -53,6 +53,8 @@ class RustAudioEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handle: Pointer? = lib?.sfy_audio_init()
     private var pollJob: Job? = null
+    @Volatile
+    private var lastLoadCommandMs: Long = 0L
 
     private val _snapshot = MutableStateFlow(EngineSnapshot())
     val snapshot: StateFlow<EngineSnapshot> = _snapshot.asStateFlow()
@@ -66,6 +68,8 @@ class RustAudioEngine(
         val hdrs = json.encodeToString(stream.headers)
         val rc = l.sfy_audio_load_url(h, stream.url, hdrs, codecHint(stream), durationMs)
         if (rc == 0) {
+            lastLoadCommandMs = System.currentTimeMillis()
+            _snapshot.value = EngineSnapshot(status = EngineStatus.BUFFERING, durationMs = durationMs)
             startPolling()
             return true
         }
@@ -204,9 +208,16 @@ class RustAudioEngine(
             while (isActive) {
                 val snap = readSnapshot()
                 if (snap != null) {
-                    _snapshot.value = snap
-                    if (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR) {
-                        break
+                    val sinceLoad = System.currentTimeMillis() - lastLoadCommandMs
+                    // Ignore stale STOPPED/ERROR snapshots immediately after async LoadAndPlay dispatch
+                    // before the Tokio worker updates the watch channel to Buffering/Playing.
+                    val isStaleAfterLoad =
+                        sinceLoad in 0..1_500L && (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR)
+                    if (!isStaleAfterLoad) {
+                        _snapshot.value = snap
+                        if (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR) {
+                            break
+                        }
                     }
                 }
                 delay(250L)
