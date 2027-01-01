@@ -41,7 +41,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +101,11 @@ fun SettingsScreen(
     onOpenAudioLab: () -> Unit,
     onCheckUpdates: (suspend () -> ReleaseUpdate?)? = null,
     onOpenWrapped: () -> Unit = {},
+    spotifyOnlyArtwork: Boolean = true,
+    spotifyClientId: String = "",
+    spotifyClientSecret: String = "",
+    spotifyConnected: Boolean = false,
+    onSpotifySettingsChange: (Boolean, String, String) -> Unit = { _, _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     var isCheckingUpdates by remember { mutableStateOf(false) }
@@ -296,6 +304,16 @@ fun SettingsScreen(
                     item(key = "engine_status_card") {
                         EngineStatusCard(
                             rustEngineActive = rustEngineActive,
+                        )
+                    }
+
+                    item(key = "spotify_artwork_card") {
+                        SpotifyArtworkSettingsCard(
+                            spotifyOnly = spotifyOnlyArtwork,
+                            clientId = spotifyClientId,
+                            clientSecret = spotifyClientSecret,
+                            connected = spotifyConnected,
+                            onSave = onSpotifySettingsChange,
                         )
                     }
 
@@ -884,5 +902,130 @@ private fun SettingsPillToggle(
                 .clip(CircleShape)
                 .background(thumbColor),
         )
+    }
+}
+
+@Composable
+private fun SpotifyArtworkSettingsCard(
+    spotifyOnly: Boolean,
+    clientId: String,
+    clientSecret: String,
+    connected: Boolean,
+    onSave: (Boolean, String, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var cid by remember(clientId) { mutableStateOf(clientId) }
+    var csec by remember(clientSecret) { mutableStateOf(clientSecret) }
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(CardBg)
+            .padding(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PillBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LibraryMusic,
+                    contentDescription = null,
+                    tint = if (connected) LiveGreen else TextPrimary,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Spotify Cover Art",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = if (connected) {
+                        "Connected · 640×640 Spotify CDN only"
+                    } else {
+                        "Needs Spotify Client ID & Secret (tap to configure)"
+                    },
+                    color = if (connected) LiveGreen else TextSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            SettingsPillToggle(
+                checked = spotifyOnly,
+                onCheckedChange = { onSave(it, cid, csec) },
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary,
+                    focusedBorderColor = Color(0xFF6B6B76),
+                    unfocusedBorderColor = Color(0xFF2D2D34),
+                    focusedLabelColor = TextSecondary,
+                    unfocusedLabelColor = TextMuted,
+                    cursorColor = TextPrimary,
+                )
+                OutlinedTextField(
+                    value = cid,
+                    onValueChange = { cid = it },
+                    label = { Text("Spotify Client ID", fontSize = 12.sp) },
+                    singleLine = true,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = csec,
+                    onValueChange = { csec = it },
+                    label = { Text("Spotify Client Secret", fontSize = 12.sp) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Uses official Client Credentials (no user login)",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFFFFFFF))
+                            .clickable {
+                                onSave(spotifyOnly, cid.trim(), csec.trim())
+                                expanded = false
+                            }
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "Save",
+                            color = Color(0xFF000000),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

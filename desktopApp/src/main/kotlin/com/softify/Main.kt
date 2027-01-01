@@ -33,6 +33,7 @@ import com.softify.core.model.Playlist
 import com.softify.core.model.Track
 import com.softify.core.native.RustAudioEngine
 import com.softify.core.network.HttpClientFactory
+import com.softify.data.artwork.SpotifyArtworkResolver
 import com.softify.data.autoeq.AutoEqService
 import com.softify.data.lyrics.CompositeLyricsProvider
 import com.softify.data.lyrics.GeniusProvider
@@ -88,6 +89,22 @@ fun main() = application {
     val engine = remember { RustAudioEngine() }
     val autoEq = remember { AutoEqService(http) }
     val updater = remember { GitHubReleaseUpdater(http) }
+    val spotifyArtwork = remember {
+        SpotifyArtworkResolver(
+            http = http,
+            clientIdProvider = {
+                db.getSetting("spotify_client_id").orEmpty()
+                    .ifBlank { System.getenv("SPOTIFY_CLIENT_ID").orEmpty() }
+            },
+            clientSecretProvider = {
+                db.getSetting("spotify_client_secret").orEmpty()
+                    .ifBlank { System.getenv("SPOTIFY_CLIENT_SECRET").orEmpty() }
+            },
+            cacheGet = db::getSpotifyArtwork,
+            cachePut = db::saveSpotifyArtwork,
+            spotifyOnlyProvider = { db.getSetting("spotify_only_artwork") != "false" },
+        )
+    }
     val mpris = remember { MprisController() }
     val scoreMatch: (Track, String, String, Long, String) -> Float = { target, title, artists, durMs, album ->
         engine.matchTrackScore(
@@ -165,6 +182,7 @@ fun main() = application {
             lyricsProvider = lyricsProvider,
             autoplay = autoplay,
             db = db,
+            spotifyArtwork = spotifyArtwork,
             onTrackSkipped = feedback::recordSkip,
             onTrackCompleted = feedback::recordCompletion,
         )
@@ -206,6 +224,9 @@ fun main() = application {
         var dest by remember { mutableStateOf(AppDestination.HOME) }
         var showFullPlayer by remember { mutableStateOf(false) }
         var auroraGlass by remember { mutableStateOf(db.getSetting("aurora_glass") == "true") }
+        var spotifyOnlyArtwork by remember { mutableStateOf(db.getSetting("spotify_only_artwork") != "false") }
+        var spotifyClientId by remember { mutableStateOf(db.getSetting("spotify_client_id").orEmpty()) }
+        var spotifyClientSecret by remember { mutableStateOf(db.getSetting("spotify_client_secret").orEmpty()) }
         var selectedMood by remember { mutableStateOf("All") }
         var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
         var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -239,15 +260,24 @@ fun main() = application {
             history = db.listHistory()
             mpris.publishNowPlaying(state.currentTrack, state.isPlaying)
         }
-        LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size) {
+        LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size, spotifyClientId, spotifyClientSecret, spotifyOnlyArtwork) {
             isLoadingRecs = true
-            homeRecommendations = recommendationEngine.generateHomeFeed(
+            val rawFeed = recommendationEngine.generateHomeFeed(
                 mood = selectedMood,
                 history = history,
                 likes = likes,
                 desiredCount = 18,
             )
+            homeRecommendations = spotifyArtwork.enrichTracks(rawFeed, maxLookups = 10)
             isLoadingRecs = false
+        }
+        LaunchedEffect(searchResults, spotifyClientId, spotifyClientSecret, spotifyOnlyArtwork) {
+            if (searchResults.isNotEmpty() && spotifyArtwork.hasCredentials() &&
+                searchResults.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(it.coverUrl) }
+            ) {
+                val enriched = spotifyArtwork.enrichTracks(searchResults, maxLookups = 12)
+                if (enriched != searchResults) searchResults = enriched
+            }
         }
 
         SoftifyTheme(auroraGlass = auroraGlass) {
@@ -283,7 +313,7 @@ fun main() = application {
                     isLiked = target.id in state.likedIds,
                     onDismiss = { menuTrack = null },
                     onToggleLike = controller::toggleLike,
-                    onPlayNext = controller::addToQueue,
+                    onPlayNext = controller::playNext,
                     onAddToQueue = controller::addToQueue,
                     onAddToPlaylist = {
                         menuTrack = null
@@ -513,6 +543,19 @@ fun main() = application {
                                     onOpenAudioLab = { dest = AppDestination.AUDIO_LAB },
                                     onCheckUpdates = updater::checkLatest,
                                     onOpenWrapped = { showWrapped = true },
+                                    spotifyOnlyArtwork = spotifyOnlyArtwork,
+                                    spotifyClientId = spotifyClientId,
+                                    spotifyClientSecret = spotifyClientSecret,
+                                    spotifyConnected = spotifyArtwork.hasCredentials(),
+                                    onSpotifySettingsChange = { only, cid, csec ->
+                                        spotifyOnlyArtwork = only
+                                        spotifyClientId = cid
+                                        spotifyClientSecret = csec
+                                        db.setSetting("spotify_only_artwork", only.toString())
+                                        db.setSetting("spotify_client_id", cid.trim())
+                                        db.setSetting("spotify_client_secret", csec.trim())
+                                        spotifyArtwork.invalidateToken()
+                                    },
                                 )
                             }
                             }

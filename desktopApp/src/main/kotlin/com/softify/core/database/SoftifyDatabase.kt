@@ -85,6 +85,15 @@ class SoftifyDatabase(
                 )
                 """.trimIndent(),
             )
+            st.execute(
+                """
+                CREATE TABLE IF NOT EXISTS spotify_artwork_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    cover_url TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
         }
     }
 
@@ -281,6 +290,29 @@ class SoftifyDatabase(
     fun removeMonochromeServer(url: String) {
         conn.prepareStatement("DELETE FROM monochrome_servers WHERE url = ?").use { ps ->
             ps.setString(1, url.trim().trimEnd('/'))
+            ps.executeUpdate()
+        }
+    }
+
+    @Synchronized
+    fun getSpotifyArtwork(cacheKey: String): String? {
+        conn.prepareStatement("SELECT cover_url FROM spotify_artwork_cache WHERE cache_key = ?").use { ps ->
+            ps.setString(1, cacheKey)
+            ps.executeQuery().use { rs ->
+                return if (rs.next()) rs.getString(1) else null
+            }
+        }
+    }
+
+    @Synchronized
+    fun saveSpotifyArtwork(cacheKey: String, coverUrl: String) {
+        conn.prepareStatement(
+            "INSERT INTO spotify_artwork_cache(cache_key, cover_url, updated_at) VALUES(?, ?, ?) " +
+                "ON CONFLICT(cache_key) DO UPDATE SET cover_url=excluded.cover_url, updated_at=excluded.updated_at",
+        ).use { ps ->
+            ps.setString(1, cacheKey)
+            ps.setString(2, coverUrl)
+            ps.setLong(3, System.currentTimeMillis())
             ps.executeUpdate()
         }
     }

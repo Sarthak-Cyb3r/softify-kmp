@@ -1314,8 +1314,15 @@ fn run_decode_loop(
         }
 
         let (gapless, crossfade_ms) = mix_config.get();
+        // When CrossMix is enabled, retain up to max(crossfade_ms, 18s) of outgoing audio
+        // so quiet/instrumental outros can be trimmed to reach the actual outgoing vocal phrase.
+        let tail_retention_ms = if crossfade_ms > 0 {
+            crossfade_ms.max(18_000)
+        } else {
+            0
+        };
         let target_tail_samples =
-            ((out_rate as u64 * crossfade_ms as u64) / 1000) as usize * out_channels as usize;
+            ((out_rate as u64 * tail_retention_ms as u64) / 1000) as usize * out_channels as usize;
 
         match current.next_pcm_chunk(&stop) {
             Ok(Some(chunk)) => {
@@ -1357,6 +1364,16 @@ fn run_decode_loop(
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
+                let ch = out_channels.max(1) as usize;
+                let rate_u64 = out_rate.max(1) as u64;
+                let queued_frames_now =
+                    ((ring_cap_samples as u64).saturating_sub(prod.slots() as u64)) / ch as u64;
+                let tail_frames_now = (tail_buf.len() / ch) as u64;
+                let delivered = delivered_samples.load(Ordering::Relaxed);
+                let frames_delivered = delivered.saturating_sub(skip_old_samples) / ch as u64;
+                let total_decoded_pos_ms =
+                    base_seek_ms + ((frames_delivered + queued_frames_now + tail_frames_now) * 1000) / rate_u64;
+
                 let next_opt = if gapless || crossfade_ms > 0 {
                     queued_next.lock().unwrap().take()
                 } else {
@@ -1364,23 +1381,23 @@ fn run_decode_loop(
                 };
 
                 let Some(next) = next_opt else {
-                    // No next track (or gapless+crossfade disabled): flush tail and finish.
+                    // No next track (or autoplay failed / gapless+crossfade disabled): flush tail cleanly.
                     push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
-                    // Detect premature mid-song CDN drops (UnexpectedEof far before end of track)
-                    // so Dart transparently refreshes the stream URL and resumes instead of stopping.
-                    let delivered = delivered_samples.load(Ordering::Relaxed);
-                    let frames_delivered =
-                        delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
-                    let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
                     if !stop.load(Ordering::Relaxed) {
                         if let Some(dur_ms) = current.duration_ms {
-                            if dur_ms > 20_000 && pos_ms + 10_000 < dur_ms {
+                            // Account for BOTH queued ring samples and buffered crossfade tail so a
+                            // clean EOF never triggers a false premature-EOF error & end-of-song loop.
+                            if dur_ms > 20_000 && total_decoded_pos_ms + 15_000 < dur_ms {
                                 snap_tx.send_modify(|s| {
                                     s.status = PlaybackStatus::Error;
-                                    s.position_ms = pos_ms;
+                                    s.position_ms = total_decoded_pos_ms;
                                     s.last_error = Some(format!(
-                                        "Stream ended prematurely at {pos_ms}ms / {dur_ms}ms"
+                                        "Stream ended prematurely at {total_decoded_pos_ms}ms / {dur_ms}ms"
                                     ));
+                                });
+                            } else {
+                                snap_tx.send_modify(|s| {
+                                    s.position_ms = dur_ms;
                                 });
                             }
                         }
@@ -1412,56 +1429,110 @@ fn run_decode_loop(
                 let mut next_track = match next_open {
                     Ok(t) => t,
                     Err(_) => {
-                        // Gracefully flush outgoing tail instead of aborting playback on crossmix open failure.
+                        // Gracefully flush outgoing tail and mark EOF position instead of looping.
                         push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
+                        if !stop.load(Ordering::Relaxed) {
+                            if let Some(dur_ms) = current.duration_ms {
+                                snap_tx.send_modify(|s| s.position_ms = dur_ms);
+                            }
+                        }
                         break;
                     }
                 };
 
-                let queued_in_ring = (ring_cap_samples as u64).saturating_sub(prod.slots() as u64);
-                skip_old_samples = queued_in_ring;
-                delivered_samples.store(0, Ordering::SeqCst);
-                base_seek_ms = 0;
-
                 if crossfade_ms > 0 && !tail_buf.is_empty() {
-                    let ch = out_channels.max(1) as usize;
-                    // Trim only true dead silence at the end of outgoing tail so vocals actually overlap.
-                    let silence_thresh = 0.0018f32;
-                    let min_keep = (((out_rate as usize) * 3) / 2 * ch).min(tail_buf.len());
-                    while tail_buf.len() > min_keep {
-                        let tail_peak = tail_buf
-                            .iter()
-                            .rev()
-                            .take(ch * 64)
-                            .fold(0.0f32, |acc, &v| acc.max(v.abs()));
-                        if tail_peak < silence_thresh {
-                            let drop_n = (ch * 64).min(tail_buf.len() - min_keep);
-                            tail_buf.truncate(tail_buf.len() - drop_n);
-                        } else {
-                            break;
+                    let target_mix_frames = ((out_rate as u64 * crossfade_ms as u64) / 1000) as usize;
+                    // Trim instrumental/quiet outro tail using vocal-band (300Hz-3.4kHz) energy so
+                    // outgoing vocals overlap incoming vocals instead of blending dead intros/outros.
+                    let win_frames = ((out_rate as usize) / 20).max(64); // 50 ms window
+                    let mut tail_vec: Vec<f32> = tail_buf.drain(..).collect();
+                    let vocal_end_frame = find_last_vocal_frame(&tail_vec, out_rate, ch, win_frames);
+                    let total_tail_frames = tail_vec.len() / ch;
+                    // Keep up to 0.45s of natural decay after the last vocal phrase.
+                    let decay_pad = ((out_rate as usize) * 45) / 100;
+                    let trim_end_frame = vocal_end_frame
+                        .map(|vf| (vf + decay_pad).min(total_tail_frames))
+                        .unwrap_or(total_tail_frames);
+                    // Only keep the last target_mix_frames ending at trim_end_frame (preserve minimum 1.5s).
+                    let min_keep_frames = ((out_rate as usize * 3) / 2).min(trim_end_frame);
+                    let mix_tail_frames = target_mix_frames.max(min_keep_frames).min(trim_end_frame);
+                    let pre_roll_end_frame = trim_end_frame.saturating_sub(mix_tail_frames);
+
+                    // Play outgoing audio up to the vocal-overlap start point seamlessly (zero jump!).
+                    if pre_roll_end_frame > 0 {
+                        let pre_samples = pre_roll_end_frame * ch;
+                        push_samples_to_ring(
+                            &mut prod,
+                            tail_vec.drain(..pre_samples),
+                            &stop,
+                            &paused,
+                            None,
+                        );
+                    }
+                    // Discard trailing non-vocal outro beyond trim_end_frame.
+                    let keep_samples = mix_tail_frames * ch;
+                    tail_vec.truncate(keep_samples.min(tail_vec.len()));
+                    tail_buf = VecDeque::from(tail_vec);
+
+                    // Scan incoming track up to 18s to skip quiet/instrumental intro so vocals start together.
+                    let max_intro_skip_frames = (out_rate as usize) * 18;
+                    let mut scan_buf: Vec<f32> = Vec::new();
+                    let mut incoming_failed = false;
+                    let mut incoming_eof = false;
+                    let mut vocal_start_found: Option<usize> = None;
+
+                    while vocal_start_found.is_none()
+                        && (scan_buf.len() / ch) < max_intro_skip_frames
+                        && !stop.load(Ordering::Relaxed)
+                    {
+                        match next_track.next_pcm_chunk(&stop) {
+                            Ok(Some(c)) => {
+                                scan_buf.extend(c);
+                                // Check for sustained vocal-band onset once we have at least 150ms buffered.
+                                if scan_buf.len() / ch >= win_frames * 3 {
+                                    vocal_start_found =
+                                        find_first_vocal_frame(&scan_buf, out_rate, ch, win_frames);
+                                }
+                            }
+                            Ok(None) => {
+                                incoming_eof = true;
+                                break;
+                            }
+                            Err(_) => {
+                                incoming_failed = true;
+                                break;
+                            }
                         }
                     }
 
                     let mut incoming: VecDeque<f32> = VecDeque::new();
-                    let mut incoming_failed = false;
-                    let mut trimmed_lead = false;
-                    while incoming.len() < tail_buf.len() && !stop.load(Ordering::Relaxed) {
+                    if let Some(start_f) = vocal_start_found {
+                        // Keep a tiny 120ms breath before the first incoming vocal frame.
+                        let lead_pad = ((out_rate as usize) * 12) / 100;
+                        let drop_f = start_f.saturating_sub(lead_pad);
+                        let drop_s = (drop_f * ch).min(scan_buf.len());
+                        incoming.extend(scan_buf.drain(drop_s..));
+                    } else if !scan_buf.is_empty() {
+                        // Purely instrumental or very gentle intro: trim only true leading silence.
+                        let silence_thresh = 0.01f32;
+                        let first_audible = scan_buf
+                            .chunks_exact(ch)
+                            .position(|fr| fr.iter().any(|&s| s.abs() >= silence_thresh))
+                            .unwrap_or(0);
+                        incoming.extend(scan_buf.drain((first_audible * ch)..));
+                    }
+
+                    while !incoming_eof
+                        && !incoming_failed
+                        && incoming.len() < tail_buf.len()
+                        && !stop.load(Ordering::Relaxed)
+                    {
                         match next_track.next_pcm_chunk(&stop) {
-                            Ok(Some(c)) => {
-                                if !trimmed_lead {
-                                    // Skip leading silence frames so the incoming vocal/beat enters immediately during overlap.
-                                    let first_audible = c.chunks_exact(ch).position(|fr| {
-                                        fr.iter().any(|&s| s.abs() >= silence_thresh)
-                                    });
-                                    if let Some(pos) = first_audible {
-                                        trimmed_lead = true;
-                                        incoming.extend(&c[pos * ch..]);
-                                    }
-                                } else {
-                                    incoming.extend(c);
-                                }
+                            Ok(Some(c)) => incoming.extend(c),
+                            Ok(None) => {
+                                incoming_eof = true;
+                                break;
                             }
-                            Ok(None) => break,
                             Err(_) => {
                                 incoming_failed = true;
                                 break;
@@ -1470,10 +1541,26 @@ fn run_decode_loop(
                     }
 
                     if incoming_failed && incoming.is_empty() {
-                        // Do NOT bump track_seq or report Playing when incoming track failed to decode.
+                        // Commit NOTHING when incoming failed: keep outgoing position at EOF, never bump seq.
                         push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
+                        if !stop.load(Ordering::Relaxed) {
+                            if let Some(dur_ms) = current.duration_ms {
+                                snap_tx.send_modify(|s| s.position_ms = dur_ms);
+                            }
+                        }
                         break;
                     }
+
+                    // Only commit position reset & track_seq AFTER incoming audio is confirmed ready!
+                    let queued_in_ring = (ring_cap_samples as u64).saturating_sub(prod.slots() as u64);
+                    skip_old_samples = queued_in_ring;
+                    delivered_samples.store(0, Ordering::SeqCst);
+                    base_seek_ms = if let Some(sf) = vocal_start_found {
+                        let lead_pad = ((out_rate as usize) * 12) / 100;
+                        ((sf.saturating_sub(lead_pad)) as u64 * 1000) / rate_u64
+                    } else {
+                        0
+                    };
 
                     let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
                     snap_tx.send_modify(|s| {
@@ -1482,7 +1569,7 @@ fn run_decode_loop(
                         } else {
                             PlaybackStatus::Playing
                         };
-                        s.position_ms = 0;
+                        s.position_ms = base_seek_ms;
                         s.duration_ms = next_track.duration_ms;
                         s.format_report = Some(next_track.report.clone());
                         s.track_seq = next_seq;
@@ -1491,29 +1578,28 @@ fn run_decode_loop(
                     let mix_frames = tail_buf.len().min(incoming.len()) / ch;
                     if mix_frames > 0 {
                         let mut mixed_out = Vec::with_capacity(mix_frames * ch);
-                        // Gentle 1-pole bass-swap low-pass state on outgoing track during overlap
-                        // so both tracks' vocals remain full and overlapping while sub-bass stays clean.
+                        // Progressive bass-swap high-pass on outgoing track during overlap so both
+                        // vocals sit clearly on top of a clean single low-end groove.
                         let lp_a =
                             1.0 - (-2.0 * std::f32::consts::PI * 190.0 / (out_rate as f32)).exp();
                         let mut out_lp = vec![0.0f32; ch];
                         for f in 0..mix_frames {
                             let t = (f as f32 + 0.5) / (mix_frames as f32);
-                            // Mochy equal-power vocal-overlap S-curve:
-                            // - Incoming vocals & groove enter strong over the first 58%
-                            // - Outgoing vocals stay full strength through the first 42% so BOTH overlap
-                            let in_phase = (t / 0.58).clamp(0.0, 1.0);
-                            let out_phase = ((t - 0.42) / 0.58).clamp(0.0, 1.0);
+                            // Vocal-forward equal-power overlap curve:
+                            // - Incoming vocals ramp to full presence across [0..0.48]
+                            // - Outgoing vocals stay at full presence across [0..0.52]
+                            // => Both vocalists unmistakably overlap across the middle!
+                            let in_phase = (t / 0.48).clamp(0.0, 1.0);
+                            let out_phase = ((t - 0.52) / 0.48).clamp(0.0, 1.0);
                             let in_s = in_phase * in_phase * (3.0 - 2.0 * in_phase);
                             let out_s = out_phase * out_phase * (3.0 - 2.0 * out_phase);
                             let raw_in = (in_s * std::f32::consts::FRAC_PI_2).sin();
                             let raw_out = (out_s * std::f32::consts::FRAC_PI_2).cos();
-                            // Overlap RMS headroom clamp prevents loud dual-chorus clipping
                             let power = raw_out * raw_out + raw_in * raw_in;
                             let headroom = if power > 1.0 { 1.0 / power.sqrt() } else { 1.0 };
                             let fade_out = raw_out * headroom;
                             let fade_in = raw_in * headroom;
-                            // Progressively thin outgoing sub-bass past 35% of the transition
-                            let bass_cut = ((t - 0.35) / 0.65).clamp(0.0, 1.0) * 0.78;
+                            let bass_cut = ((t - 0.30) / 0.70).clamp(0.0, 1.0) * 0.85;
                             for lp in out_lp.iter_mut().take(ch) {
                                 let a = tail_buf.pop_front().unwrap_or(0.0);
                                 let b = incoming.pop_front().unwrap_or(0.0);
@@ -1525,13 +1611,17 @@ fn run_decode_loop(
                         }
                         push_samples_to_ring(&mut prod, mixed_out, &stop, &paused, None);
                     }
-                    // Flush any leftover outgoing tail (if incoming was shorter than crossmix).
                     if !tail_buf.is_empty() {
                         push_samples_to_ring(&mut prod, tail_buf.drain(..), &stop, &paused, None);
                     }
-                    // Retain any leftover incoming samples in tail_buf for the new track.
+                    // Retain any leftover incoming samples for the new track.
                     tail_buf = incoming;
                 } else {
+                    let queued_in_ring = (ring_cap_samples as u64).saturating_sub(prod.slots() as u64);
+                    skip_old_samples = queued_in_ring;
+                    delivered_samples.store(0, Ordering::SeqCst);
+                    base_seek_ms = 0;
+
                     let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
                     snap_tx.send_modify(|s| {
                         s.status = if paused.load(Ordering::Relaxed) {
@@ -1563,12 +1653,17 @@ fn run_decode_loop(
     }
 
     // Allow remaining ring-buffer samples to drain unless stopped.
+    // Never move reported position backwards past an already-reached EOF duration.
     while !stop.load(Ordering::Relaxed) && prod.slots() < ring_cap_samples {
         let delivered = delivered_samples.load(Ordering::Relaxed);
         let frames_delivered =
             delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
         let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
-        snap_tx.send_modify(|s| s.position_ms = pos_ms);
+        snap_tx.send_modify(|s| {
+            if pos_ms > s.position_ms {
+                s.position_ms = pos_ms;
+            }
+        });
         if cons_empty_check(&prod, ring_cap_samples) {
             break;
         }
@@ -1583,6 +1678,95 @@ fn run_decode_loop(
             }
         });
     }
+}
+
+/// Computes vocal-band (300 Hz – 3.4 kHz) RMS energy per window of `win_frames`.
+/// Uses a cascaded 2-pole 300 Hz high-pass so heavy kick/sub-bass intros don't masquerade as vocals.
+fn vocal_band_window_rms(samples: &[f32], sample_rate: u32, ch: usize, win_frames: usize) -> Vec<f32> {
+    if ch == 0 || win_frames == 0 || samples.len() < ch * win_frames {
+        return Vec::new();
+    }
+    let sr = sample_rate.max(8_000) as f32;
+    let hp_a = 1.0 - (-2.0 * std::f32::consts::PI * 300.0 / sr).exp();
+    let lp_a = 1.0 - (-2.0 * std::f32::consts::PI * 3_400.0 / sr).exp();
+    let mut hp_lp1 = 0.0f32;
+    let mut hp_lp2 = 0.0f32;
+    let mut lp = 0.0f32;
+
+    let total_frames = samples.len() / ch;
+    let num_wins = total_frames / win_frames;
+    let mut out = Vec::with_capacity(num_wins);
+    for w in 0..num_wins {
+        let mut sum_sq = 0.0f32;
+        let start = w * win_frames;
+        for f in start..(start + win_frames) {
+            let mut mono = 0.0f32;
+            for c in 0..ch {
+                mono += samples[f * ch + c];
+            }
+            mono /= ch as f32;
+            hp_lp1 += hp_a * (mono - hp_lp1);
+            let hp1 = mono - hp_lp1;
+            hp_lp2 += hp_a * (hp1 - hp_lp2);
+            let hp2 = hp1 - hp_lp2;
+            lp += lp_a * (hp2 - lp);
+            sum_sq += lp * lp;
+        }
+        out.push((sum_sq / win_frames as f32).sqrt());
+    }
+    out
+}
+
+/// Finds the end frame of the last sustained vocal-band phrase in `samples`.
+fn find_last_vocal_frame(samples: &[f32], sample_rate: u32, ch: usize, win_frames: usize) -> Option<usize> {
+    let rms = vocal_band_window_rms(samples, sample_rate, ch, win_frames);
+    if rms.is_empty() {
+        return None;
+    }
+    let peak = rms.iter().copied().fold(0.0f32, f32::max);
+    if peak < 0.008 {
+        return None;
+    }
+    // Threshold relative to track's own vocal peak so quiet ballads AND loud EDM both detect accurately.
+    let thresh = (peak * 0.22).max(0.015);
+    let mut run = 0usize;
+    for (idx, &e) in rms.iter().enumerate().rev() {
+        if e >= thresh {
+            run += 1;
+            if run >= 2 {
+                // End of the sustained vocal phrase (idx + 2 windows).
+                return Some((idx + 2) * win_frames);
+            }
+        } else {
+            run = 0;
+        }
+    }
+    None
+}
+
+/// Finds the start frame of the first sustained vocal-band phrase in `samples`.
+fn find_first_vocal_frame(samples: &[f32], sample_rate: u32, ch: usize, win_frames: usize) -> Option<usize> {
+    let rms = vocal_band_window_rms(samples, sample_rate, ch, win_frames);
+    if rms.is_empty() {
+        return None;
+    }
+    let peak = rms.iter().copied().fold(0.0f32, f32::max);
+    if peak < 0.008 {
+        return None;
+    }
+    let thresh = (peak * 0.22).max(0.015);
+    let mut run = 0usize;
+    for (idx, &e) in rms.iter().enumerate() {
+        if e >= thresh {
+            run += 1;
+            if run >= 2 {
+                return Some((idx - 1) * win_frames);
+            }
+        } else {
+            run = 0;
+        }
+    }
+    None
 }
 
 fn cons_empty_check(prod: &rtrb::Producer<f32>, capacity: usize) -> bool {

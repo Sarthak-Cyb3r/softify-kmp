@@ -10,6 +10,7 @@ import com.softify.core.model.SyncedLyrics
 import com.softify.core.model.Track
 import com.softify.core.native.EngineStatus
 import com.softify.core.native.RustAudioEngine
+import com.softify.data.artwork.SpotifyArtworkResolver
 import com.softify.data.lyrics.CompositeLyricsProvider
 import com.softify.data.resolvers.HybridStreamResolver
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,7 @@ class SoftifyPlaybackController(
     private val lyricsProvider: CompositeLyricsProvider,
     private val autoplay: AutoplayCoordinator,
     private val db: SoftifyDatabase,
+    private val spotifyArtwork: SpotifyArtworkResolver? = null,
     private val onTrackSkipped: (Track) -> Unit = {},
     private val onTrackCompleted: (Track) -> Unit = {},
 ) {
@@ -65,6 +67,9 @@ class SoftifyPlaybackController(
     private var retryAttemptsForTrack: Int = 0
     private var lastRetryMs: Long = 0L
     private var userPaused: Boolean = false
+    private var isRetrying: Boolean = false
+    private var prefetchedTrackId: String? = null
+    private var prefetchedStream: StreamInfo? = null
 
     private val initialAudioLab = AudioLabPersistence.decode(db.getSetting(KEY_AUDIO_LAB))
     private val initialSession = SessionSnapshot.decode(db.getSetting(KEY_SESSION))
@@ -95,6 +100,9 @@ class SoftifyPlaybackController(
                 if (snap.trackSeq != lastEngineSeq && snap.status == EngineStatus.PLAYING) {
                     lastEngineSeq = snap.trackSeq
                     retryAttemptsForTrack = 0
+        isRetrying = false
+        prefetchedTrackId = null
+        prefetchedStream = null
                     if (expectingInitialSeq) {
                         expectingInitialSeq = false
                     } else {
@@ -103,14 +111,22 @@ class SoftifyPlaybackController(
                 } else if (snap.status == EngineStatus.PLAYING && expectingInitialSeq) {
                     expectingInitialSeq = false
                 } else if (snap.status == EngineStatus.STOPPED && cur.isPlaying && !userPaused && !expectingInitialSeq) {
-                    val prematureStop = cur.durationMs > 20_000L && snap.positionMs + 8_000L < cur.durationMs
-                    if (prematureStop && retryAttemptsForTrack < 4) {
+                    val effectiveDur = if (snap.durationMs > 0L) snap.durationMs else cur.durationMs
+                    val nearEnd = effectiveDur > 0L && snap.positionMs + EOF_MARGIN_MS >= effectiveDur
+                    val prematureStop = effectiveDur > 20_000L && !nearEnd
+                    if (prematureStop && retryAttemptsForTrack < MAX_RETRY_ATTEMPTS) {
                         retryCurrentFresh(snap.positionMs)
-                    } else {
+                    } else if (!isRetrying) {
                         onNaturalTrackAdvance()
                     }
                 } else if (snap.status == EngineStatus.ERROR && cur.currentTrack != null && !userPaused && !expectingInitialSeq) {
-                    retryCurrentFresh(snap.positionMs)
+                    val effectiveDur = if (snap.durationMs > 0L) snap.durationMs else cur.durationMs
+                    val nearEnd = effectiveDur > 0L && snap.positionMs + EOF_MARGIN_MS >= effectiveDur
+                    if (nearEnd || retryAttemptsForTrack >= MAX_RETRY_ATTEMPTS) {
+                        onNaturalTrackAdvance()
+                    } else {
+                        retryCurrentFresh(snap.positionMs)
+                    }
                 }
                 _state.value = _state.value.copy(
                     isPlaying = snap.status == EngineStatus.PLAYING || snap.status == EngineStatus.BUFFERING,
@@ -145,9 +161,15 @@ class SoftifyPlaybackController(
     }
 
     fun addToQueue(track: Track) {
-        val becameNext = queueManager.addToQueue(track)
+        val becameNext = queueManager.addToQueue(spotifyArtwork?.applyCached(track) ?: track)
         syncQueue()
         if (becameNext) prefetchNext()
+    }
+
+    fun playNext(track: Track) {
+        queueManager.playNext(spotifyArtwork?.applyCached(track) ?: track)
+        syncQueue()
+        prefetchNext()
     }
 
     fun togglePlayPause() {
@@ -196,7 +218,7 @@ class SoftifyPlaybackController(
         }
         queueManager.repeatMode = next
         _state.value = _state.value.copy(repeatMode = next)
-        if (next == RepeatMode.ALL) prefetchNext()
+        if (next == RepeatMode.ONE || next == RepeatMode.ALL) prefetchNext()
     }
 
     fun toggleShuffle() {
@@ -319,7 +341,13 @@ class SoftifyPlaybackController(
                 queueManager.currentTrack?.let(onTrackCompleted)
                 val next = queueManager.advanceNext()
                 if (next != null) {
+                    val promotedStream = if (prefetchedTrackId == next.id) prefetchedStream else null
+                    prefetchedTrackId = null
+                    prefetchedStream = null
                     syncQueue()
+                    if (promotedStream != null) {
+                        _state.value = _state.value.copy(activeStream = promotedStream)
+                    }
                     if (queueManager.peekNext() != null) prefetchNext()
                     fetchLyricsFor(next)
                     return@withLock
@@ -334,7 +362,12 @@ class SoftifyPlaybackController(
                         return@withLock
                     }
                 }
-                _state.value = _state.value.copy(isPlaying = false)
+                // Autoplay failed or exhausted: stop cleanly so EOF never loops.
+                engine.clearNext()
+                engine.stop()
+                hasLoadedCurrentStream = false
+                isRetrying = false
+                _state.value = _state.value.copy(isPlaying = false, isBuffering = false, error = null)
             }
         }
     }
@@ -348,6 +381,9 @@ class SoftifyPlaybackController(
         expectingInitialSeq = true
         userPaused = false
         retryAttemptsForTrack = 0
+        isRetrying = false
+        prefetchedTrackId = null
+        prefetchedStream = null
         _state.value = _state.value.copy(
             currentTrack = track,
             positionMs = resumePosMs.coerceAtLeast(0L),
@@ -357,6 +393,7 @@ class SoftifyPlaybackController(
             error = null,
         )
         fetchLyricsFor(track)
+        resolveSpotifyCoverFor(track)
         persistSession()
         playJob = scope.launch {
             val stream = resolver.resolve(track)
@@ -379,26 +416,39 @@ class SoftifyPlaybackController(
 
     private fun retryCurrentFresh(resumePosMs: Long) {
         val track = queueManager.currentTrack ?: return
+        val curDur = _state.value.durationMs
+        if (curDur > 0L && resumePosMs + EOF_MARGIN_MS >= curDur) {
+            onNaturalTrackAdvance()
+            return
+        }
         val now = System.currentTimeMillis()
         val backoffMs = when (retryAttemptsForTrack) {
             0 -> 400L
             1 -> 1_200L
             else -> 2_500L
         }
-        if (retryAttemptsForTrack >= 4 || now - lastRetryMs < backoffMs) return
+        if (isRetrying || retryAttemptsForTrack >= MAX_RETRY_ATTEMPTS || now - lastRetryMs < backoffMs) return
         retryAttemptsForTrack += 1
         lastRetryMs = now
+        isRetrying = true
         val gen = ++activePlayGen
         expectingInitialSeq = true
         playJob?.cancel()
         playJob = scope.launch {
-            kotlinx.coroutines.delay(backoffMs)
-            if (gen != activePlayGen || userPaused) return@launch
-            val stream = resolver.resolve(track, forceFresh = true) ?: return@launch
-            if (gen != activePlayGen || userPaused) return@launch
-            _state.value = _state.value.copy(activeStream = stream)
-            if (engine.loadAndPlay(stream, track.durationMs) && resumePosMs > 1_000L) {
-                engine.seek(resumePosMs)
+            try {
+                kotlinx.coroutines.delay(backoffMs)
+                if (gen != activePlayGen || userPaused) return@launch
+                val stream = resolver.resolve(track, forceFresh = true) ?: run {
+                    onNaturalTrackAdvance()
+                    return@launch
+                }
+                if (gen != activePlayGen || userPaused) return@launch
+                _state.value = _state.value.copy(activeStream = stream)
+                if (engine.loadAndPlay(stream, track.durationMs) && resumePosMs > 1_000L) {
+                    engine.seek(resumePosMs)
+                }
+            } finally {
+                if (gen == activePlayGen) isRetrying = false
             }
         }
     }
@@ -409,6 +459,8 @@ class SoftifyPlaybackController(
         prefetchJob = scope.launch {
             val stream = resolver.resolve(next) ?: return@launch
             if (queueManager.peekNext()?.id == next.id) {
+                prefetchedTrackId = next.id
+                prefetchedStream = stream
                 engine.queueNext(stream, next.durationMs)
             }
         }
@@ -425,6 +477,17 @@ class SoftifyPlaybackController(
                 syncQueue()
                 prefetchNext()
             }
+        }
+    }
+
+    private fun resolveSpotifyCoverFor(track: Track) {
+        val art = spotifyArtwork ?: return
+        scope.launch {
+            val spUrl = art.resolveCoverUrl(track) ?: return@launch
+            val cur = _state.value
+            val updatedQueue = cur.queue.map { if (it.id == track.id) it.copy(coverUrl = spUrl) else it }
+            val updatedCurrent = if (cur.currentTrack?.id == track.id) cur.currentTrack.copy(coverUrl = spUrl) else cur.currentTrack
+            _state.value = cur.copy(currentTrack = updatedCurrent, queue = updatedQueue)
         }
     }
 
@@ -479,5 +542,7 @@ class SoftifyPlaybackController(
     companion object {
         const val KEY_AUDIO_LAB = "audio_lab_config"
         const val KEY_SESSION = "playback_session"
+        private const val EOF_MARGIN_MS = 15_000L
+        private const val MAX_RETRY_ATTEMPTS = 3
     }
 }

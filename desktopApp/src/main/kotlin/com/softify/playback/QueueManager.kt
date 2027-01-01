@@ -42,6 +42,16 @@ class QueueManager(private val random: Random = Random.Default) {
         return _queue.lastIndex == currentIndex + 1
     }
 
+    fun playNext(track: Track) {
+        if (_queue.isEmpty() || currentIndex < 0) {
+            playSingle(track)
+            return
+        }
+        val insertIdx = (currentIndex + 1).coerceAtMost(_queue.size)
+        _queue.add(insertIdx, track)
+        _unshuffled.add((_unshuffled.indexOfFirst { it.id == currentTrack?.id }.takeIf { it >= 0 }?.plus(1) ?: _unshuffled.size).coerceAtMost(_unshuffled.size), track)
+    }
+
     fun appendRecommendations(tracks: List<Track>): List<Track> {
         val existing = mutableSetOf<String>()
         for (t in _queue) {
@@ -140,6 +150,7 @@ class QueueManager(private val random: Random = Random.Default) {
     fun peekNext(): Track? {
         if (_queue.isEmpty() || currentIndex < 0) return null
         return when {
+            repeatMode == RepeatMode.ONE -> currentTrack
             currentIndex < _queue.lastIndex -> _queue[currentIndex + 1]
             repeatMode == RepeatMode.ALL -> _queue.first()
             else -> null
