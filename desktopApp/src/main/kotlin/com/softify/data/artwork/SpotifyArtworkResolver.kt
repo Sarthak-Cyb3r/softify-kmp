@@ -52,7 +52,7 @@ class SpotifyArtworkResolver(
 ) {
     private val memCache = ConcurrentHashMap<String, String>()
     private val missCache = ConcurrentHashMap<String, Long>()
-    private val lookupSemaphore = Semaphore(4)
+    private val lookupSemaphore = Semaphore(6)
 
     private val embedTokenMutex = Mutex()
     private var embedToken: String? = null
@@ -152,26 +152,48 @@ class SpotifyArtworkResolver(
         return null
     }
 
-    suspend fun enrichTracks(tracks: List<Track>, maxLookups: Int = 20): List<Track> = coroutineScope {
+    suspend fun enrichTracks(tracks: List<Track>, maxLookups: Int = 20): List<Track> =
+        enrichTracksProgressive(tracks, maxLookups)
+
+    /**
+     * Progressively resolves missing Spotify covers and invokes [onUpdate] as each cover lands
+     * so UI tiles pop in immediately instead of waiting behind the slowest HTTP call.
+     */
+    suspend fun enrichTracksProgressive(
+        tracks: List<Track>,
+        maxLookups: Int = 20,
+        onUpdate: ((List<Track>) -> Unit)? = null,
+    ): List<Track> = coroutineScope {
         if (tracks.isEmpty()) return@coroutineScope tracks
-        val pre = tracks.map(::applyCached)
+        val current = tracks.map(::applyCached).toMutableList()
+        onUpdate?.invoke(current.toList())
 
         val seenKeys = mutableSetOf<String>()
         var budget = maxLookups
-        val jobs = pre.mapNotNull { t ->
+        val keyToIndices = current.withIndex().groupBy({ cacheKey(it.value) }, { it.index })
+        val mutex = Mutex()
+
+        val jobs = current.mapNotNull { t ->
             val key = cacheKey(t)
             if (isSpotifyCoverUrl(t.coverUrl) || budget <= 0 || !seenKeys.add(key)) {
                 null
             } else {
                 budget--
-                async { key to resolveCoverUrl(t) }
+                async {
+                    val resolved = resolveCoverUrl(t) ?: return@async
+                    val snapshot = mutex.withLock {
+                        val idxs = keyToIndices[key].orEmpty()
+                        for (i in idxs) {
+                            current[i] = current[i].copy(coverUrl = resolved)
+                        }
+                        if (onUpdate != null) current.toList() else null
+                    }
+                    if (snapshot != null) onUpdate?.invoke(snapshot)
+                }
             }
-        }.awaitAll().toMap()
-
-        pre.map { t ->
-            if (isSpotifyCoverUrl(t.coverUrl)) t
-            else jobs[cacheKey(t)]?.let { t.copy(coverUrl = it) } ?: t
         }
+        jobs.awaitAll()
+        current.toList()
     }
 
     suspend fun resolveByTrackId(trackId: String): String? = runCatching {
@@ -379,18 +401,12 @@ class SpotifyArtworkResolver(
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
         private const val MISS_TTL_MS = 10 * 60_000L
 
-        fun isSpotifyCoverUrl(url: String?): Boolean {
-            if (url.isNullOrBlank()) return false
-            val lower = url.lowercase()
-            return lower.startsWith("https://i.scdn.co/image/") ||
-                lower.startsWith("https://mosaic.scdn.co/") ||
-                lower.contains(".spotifycdn.com/image/")
-        }
+        fun isSpotifyCoverUrl(url: String?): Boolean =
+            SpotifyArtworkUrls.isSpotifyCoverUrl(url)
 
         /** Upgrades Spotify 64x64 / 300x300 cover URLs to crisp 640x640 artwork. */
-        fun upgradeSpotifyImageUrl(url: String): String = url
-            .replace("ab67616d00004851", "ab67616d0000b273")
-            .replace("ab67616d00001e02", "ab67616d0000b273")
+        fun upgradeSpotifyImageUrl(url: String): String =
+            SpotifyArtworkUrls.toFullResUrl(url)
 
         internal fun extractBestPathfinderCoverUrl(
             rawJson: String,

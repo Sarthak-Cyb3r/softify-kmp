@@ -51,6 +51,7 @@ class SoftifyPlaybackController(
     private val autoplay: AutoplayCoordinator,
     private val db: SoftifyDatabase,
     private val spotifyArtwork: SpotifyArtworkResolver? = null,
+    private val autoplayRecovery: AutoplayRecovery? = null,
     private val onTrackSkipped: (Track) -> Unit = {},
     private val onTrackCompleted: (Track) -> Unit = {},
 ) {
@@ -68,6 +69,8 @@ class SoftifyPlaybackController(
     private var lastRetryMs: Long = 0L
     private var userPaused: Boolean = false
     private var isRetrying: Boolean = false
+    private var consecutiveStreamSkips: Int = 0
+    private var autoplayBufferInFlight: Boolean = false
     private var prefetchedTrackId: String? = null
     private var prefetchedStream: StreamInfo? = null
 
@@ -106,11 +109,12 @@ class SoftifyPlaybackController(
                 if (snap.trackSeq != lastEngineSeq && snap.status == EngineStatus.PLAYING) {
                     lastEngineSeq = snap.trackSeq
                     retryAttemptsForTrack = 0
-        isRetrying = false
-        prefetchedTrackId = null
-        prefetchedStream = null
+                    isRetrying = false
+                    consecutiveStreamSkips = 0
                     if (expectingInitialSeq) {
                         expectingInitialSeq = false
+                        prefetchedTrackId = null
+                        prefetchedStream = null
                     } else {
                         onNaturalTrackAdvance()
                     }
@@ -317,7 +321,7 @@ class SoftifyPlaybackController(
                 }
                 val seed = queueManager.currentTrack
                 if (_state.value.autoPlayEnabled && seed != null) {
-                    val recs = autoplay.fetchNextTracks(seed, queueManager.queue)
+                    val recs = fetchAutoplayTracks(seed)
                     val appended = queueManager.appendRecommendations(recs)
                     if (appended.isNotEmpty() && queueManager.advanceNext() != null) {
                         syncQueue()
@@ -345,7 +349,13 @@ class SoftifyPlaybackController(
         scope.launch {
             advanceMutex.withLock {
                 queueManager.currentTrack?.let(onTrackCompleted)
-                val next = queueManager.advanceNext()
+                val promotedId = prefetchedTrackId
+                val next = if (promotedId != null && queueManager.peekNext()?.id != promotedId) {
+                    val jumpIdx = queueManager.queue.indexOfFirst { it.id == promotedId }
+                    if (jumpIdx > queueManager.currentIndex) queueManager.jumpTo(jumpIdx) else queueManager.advanceNext()
+                } else {
+                    queueManager.advanceNext()
+                }
                 if (next != null) {
                     val promotedStream = if (prefetchedTrackId == next.id) prefetchedStream else null
                     prefetchedTrackId = null
@@ -354,14 +364,16 @@ class SoftifyPlaybackController(
                     if (promotedStream != null) {
                         _state.value = _state.value.copy(activeStream = promotedStream)
                     }
+                    db.recordHistory(next)
                     if (queueManager.peekNext() != null) prefetchNext()
+                    ensureAutoplayBuffer(next)
                     fetchLyricsFor(next)
                     resolveSpotifyCoverFor(next)
                     return@withLock
                 }
                 val seed = queueManager.currentTrack
                 if (_state.value.autoPlayEnabled && seed != null) {
-                    val recs = autoplay.fetchNextTracks(seed, queueManager.queue)
+                    val recs = fetchAutoplayTracks(seed)
                     val appended = queueManager.appendRecommendations(recs)
                     if (appended.isNotEmpty() && queueManager.advanceNext() != null) {
                         syncQueue()
@@ -408,9 +420,16 @@ class SoftifyPlaybackController(
             if (gen != activePlayGen) return@launch
             if (stream == null) {
                 hasLoadedCurrentStream = false
-                _state.value = _state.value.copy(isBuffering = false, error = "Stream unavailable")
+                if (_state.value.autoPlayEnabled && consecutiveStreamSkips < MAX_CONSECUTIVE_STREAM_SKIPS) {
+                    consecutiveStreamSkips += 1
+                    onNaturalTrackAdvance()
+                } else {
+                    consecutiveStreamSkips = 0
+                    _state.value = _state.value.copy(isBuffering = false, error = "Stream unavailable")
+                }
                 return@launch
             }
+            consecutiveStreamSkips = 0
             _state.value = _state.value.copy(activeStream = stream)
             val loaded = engine.loadAndPlay(stream, track.durationMs)
             if (loaded && resumePosMs > 1_000L) {
@@ -465,25 +484,43 @@ class SoftifyPlaybackController(
         val next = queueManager.peekNext() ?: return
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
-            val stream = resolver.resolve(next) ?: return@launch
-            if (queueManager.peekNext()?.id == next.id) {
+            val stream = resolver.resolve(next)
+            if (stream != null && queueManager.peekNext()?.id == next.id) {
                 prefetchedTrackId = next.id
                 prefetchedStream = stream
                 engine.queueNext(stream, next.durationMs)
+                return@launch
+            }
+            // Fallback: if next track fails to resolve, pre-queue the track right after it so autoplay keeps flowing.
+            val fallback = queueManager.queue.getOrNull(queueManager.currentIndex + 2) ?: return@launch
+            val fbStream = resolver.resolve(fallback) ?: return@launch
+            if (queueManager.currentTrack != null) {
+                prefetchedTrackId = fallback.id
+                prefetchedStream = fbStream
+                engine.queueNext(fbStream, fallback.durationMs)
             }
         }
     }
 
+    private suspend fun fetchAutoplayTracks(seed: Track): List<Track> =
+        autoplayRecovery?.fetchFreshBatch(seed, queueManager.queue)
+            ?: autoplay.fetchNextTracks(seed, queueManager.queue)
+
     private fun ensureAutoplayBuffer(seed: Track) {
         if (!_state.value.autoPlayEnabled || queueManager.repeatMode != RepeatMode.OFF) return
         val remaining = queueManager.queue.lastIndex - queueManager.currentIndex
-        if (remaining > 1) return
+        if (remaining > 2 || autoplayBufferInFlight) return
+        autoplayBufferInFlight = true
         scope.launch {
-            val recs = autoplay.fetchNextTracks(seed, queueManager.queue)
-            val appended = queueManager.appendRecommendations(recs)
-            if (appended.isNotEmpty()) {
-                syncQueue()
-                prefetchNext()
+            try {
+                val recs = fetchAutoplayTracks(seed)
+                val appended = queueManager.appendRecommendations(recs)
+                if (appended.isNotEmpty()) {
+                    syncQueue()
+                    prefetchNext()
+                }
+            } finally {
+                autoplayBufferInFlight = false
             }
         }
     }
@@ -552,5 +589,6 @@ class SoftifyPlaybackController(
         const val KEY_SESSION = "playback_session"
         private const val EOF_MARGIN_MS = 15_000L
         private const val MAX_RETRY_ATTEMPTS = 3
+        private const val MAX_CONSECUTIVE_STREAM_SKIPS = 3
     }
 }

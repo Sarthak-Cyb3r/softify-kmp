@@ -33,6 +33,7 @@ import com.softify.core.model.Playlist
 import com.softify.core.model.Track
 import com.softify.core.native.RustAudioEngine
 import com.softify.core.network.HttpClientFactory
+import com.softify.core.network.SoftifyImageLoader
 import com.softify.data.artwork.SpotifyArtworkResolver
 import com.softify.data.autoeq.AutoEqService
 import com.softify.data.lyrics.CompositeLyricsProvider
@@ -79,6 +80,7 @@ import com.softify.feature.shell.AppDestination
 import com.softify.feature.shell.DesktopPlayerBar
 import com.softify.feature.shell.DesktopSidebar
 import com.softify.playback.AutoplayCoordinator
+import com.softify.playback.AutoplayRecovery
 import com.softify.playback.SoftifyPlaybackController
 import kotlinx.coroutines.launch
 
@@ -86,6 +88,7 @@ fun main() = application {
     val db = remember { SoftifyDatabase() }
     val playlistDao = remember { PlaylistDao() }
     val http = remember { HttpClientFactory.create() }
+    remember(http) { SoftifyImageLoader.install(http); true }
     val engine = remember { RustAudioEngine() }
     val autoEq = remember { AutoEqService(http) }
     val updater = remember { GitHubReleaseUpdater(http) }
@@ -172,7 +175,16 @@ fun main() = application {
                     desiredCount = 15,
                 )
             },
-            fetchArtistFallback = { seed -> searchEngine.search(seed.artist, limit = 12).results },
+            fetchArtistFallback = { seed ->
+                val primary = AutoplayRecovery.extractIndividualArtists(seed.artist).firstOrNull() ?: seed.artist
+                searchEngine.search("$primary songs", limit = 15).results
+            },
+        )
+    }
+    val autoplayRecovery = remember {
+        AutoplayRecovery(
+            fetchPrimary = autoplay::fetchNextTracks,
+            searchByQuery = { q, limit -> searchEngine.search(q, limit = limit).results },
         )
     }
     val controller = remember {
@@ -183,6 +195,7 @@ fun main() = application {
             autoplay = autoplay,
             db = db,
             spotifyArtwork = spotifyArtwork,
+            autoplayRecovery = autoplayRecovery,
             onTrackSkipped = feedback::recordSkip,
             onTrackCompleted = feedback::recordCompletion,
         )
@@ -262,10 +275,14 @@ fun main() = application {
             history = rawHistory.map(spotifyArtwork::applyCached)
             mpris.publishNowPlaying(state.currentTrack, state.isPlaying)
             if (rawHistory.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(spotifyArtwork.applyCached(it).coverUrl) }) {
-                history = spotifyArtwork.enrichTracks(rawHistory, maxLookups = 16)
+                spotifyArtwork.enrichTracksProgressive(rawHistory, maxLookups = 16) { updated ->
+                    history = updated
+                }
             }
             if (rawLikes.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(spotifyArtwork.applyCached(it).coverUrl) }) {
-                likes = spotifyArtwork.enrichTracks(rawLikes, maxLookups = 12)
+                spotifyArtwork.enrichTracksProgressive(rawLikes, maxLookups = 12) { updated ->
+                    likes = updated
+                }
             }
         }
         LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size, spotifyOnlyArtwork) {
@@ -276,18 +293,20 @@ fun main() = application {
                 likes = likes,
                 desiredCount = 18,
             )
-            // Show cached Spotify covers immediately, then backfill missing ones via keyless Pathfinder.
+            // Show cached Spotify covers immediately, then stream each resolved cover in live.
             homeRecommendations = rawFeed.map(spotifyArtwork::applyCached)
             isLoadingRecs = false
-            val enriched = spotifyArtwork.enrichTracks(rawFeed, maxLookups = 18)
-            if (enriched != homeRecommendations) homeRecommendations = enriched
+            spotifyArtwork.enrichTracksProgressive(rawFeed, maxLookups = 18) { updated ->
+                homeRecommendations = updated
+            }
         }
         LaunchedEffect(searchResults, spotifyOnlyArtwork) {
             if (searchResults.isNotEmpty() &&
                 searchResults.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(it.coverUrl) }
             ) {
-                val enriched = spotifyArtwork.enrichTracks(searchResults, maxLookups = 18)
-                if (enriched != searchResults) searchResults = enriched
+                spotifyArtwork.enrichTracksProgressive(searchResults, maxLookups = 18) { updated ->
+                    searchResults = updated
+                }
             }
         }
 

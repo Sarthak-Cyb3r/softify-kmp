@@ -921,7 +921,7 @@ private fun SearchTrackRow(
         ) {
             if (!track.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = track.coverUrl,
+                    model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track.coverUrl),
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

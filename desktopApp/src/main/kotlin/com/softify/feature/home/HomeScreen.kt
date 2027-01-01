@@ -641,7 +641,7 @@ private fun RecentlyPlayedCard(
         ) {
             if (!track.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = track.coverUrl,
+                    model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track.coverUrl),
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -728,7 +728,7 @@ private fun RecommendedTrackTile(
         ) {
             if (!track.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = track.coverUrl,
+                    model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track.coverUrl),
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -820,7 +820,7 @@ private fun ArtistCircleCard(
         ) {
             if (!item.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = item.coverUrl,
+                    model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(item.coverUrl),
                     contentDescription = item.artist,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
