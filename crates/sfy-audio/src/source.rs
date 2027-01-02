@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use symphonia::core::io::MediaSource;
 
@@ -198,7 +198,7 @@ pub struct RecoverableRangeSource {
     max_retries: usize,
     cache_start: u64,
     cache_buf: Vec<u8>,
-    ahead_queue: VecDeque<(u64, Arc<AtomicBool>, Receiver<Result<Vec<u8>, FetchError>>)>,
+    ahead_queue: VecDeque<(u64, Arc<AtomicBool>, Mutex<Receiver<Result<Vec<u8>, FetchError>>>)>,
     pub refresh_count: usize,
     pub retry_count: usize,
 }
@@ -313,7 +313,7 @@ impl RecoverableRangeSource {
                 }
                 let _ = tx.send(Err(last_err));
             });
-            self.ahead_queue.push_back((cursor, cancel, rx));
+            self.ahead_queue.push_back((cursor, cancel, Mutex::new(rx)));
             cursor += cs;
         }
     }
@@ -370,20 +370,22 @@ impl RecoverableRangeSource {
                 continue;
             }
             if ahead_start == offset {
-                match rx.recv() {
-                    Ok(Ok(bytes)) if !bytes.is_empty() => {
-                        let n = bytes.len();
-                        self.cache_start = offset;
-                        self.cache_buf = bytes;
-                        self.ensure_prefetch_from(offset + n as u64);
-                        return Ok(n);
+                if let Ok(guard) = rx.lock() {
+                    match guard.recv() {
+                        Ok(Ok(bytes)) if !bytes.is_empty() => {
+                            let n = bytes.len();
+                            self.cache_start = offset;
+                            self.cache_buf = bytes;
+                            self.ensure_prefetch_from(offset + n as u64);
+                            return Ok(n);
+                        }
+                        Ok(Err(FetchError::ExpiredOrForbidden(_))) => {
+                            // URL expired mid-stream: clear stale queue and refresh synchronously below.
+                            self.clear_prefetch();
+                            break;
+                        }
+                        _ => break,
                     }
-                    Ok(Err(FetchError::ExpiredOrForbidden(_))) => {
-                        // URL expired mid-stream: clear stale queue and refresh synchronously below.
-                        self.clear_prefetch();
-                        break;
-                    }
-                    _ => break,
                 }
             } else {
                 // Non-sequential seek: cancel and discard mismatched queue.
