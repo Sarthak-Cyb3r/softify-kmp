@@ -25,7 +25,17 @@ class YtDlpDesktopResolver {
                 "-f",
                 "bestaudio[ext=m4a]/bestaudio",
                 "https://www.youtube.com/watch?v=$videoId",
-            ).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            ).start()
+            Thread {
+                runCatching {
+                    proc.errorStream.use { err ->
+                        val drop = ByteArray(4096)
+                        while (err.read(drop) != -1) {
+                            // discard stderr without buffering
+                        }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
             val outBuf = ByteArrayOutputStream()
             val readerThread = Thread {
                 runCatching {

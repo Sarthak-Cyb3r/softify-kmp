@@ -24,9 +24,17 @@ object PipeWireDeviceProbe {
     }
 
     private fun runCommand(cmd: List<String>): String? = runCatching {
-        val proc = ProcessBuilder(cmd)
-            .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .start()
+        val proc = ProcessBuilder(cmd).start()
+        Thread {
+            runCatching {
+                proc.errorStream.use { err ->
+                    val drop = ByteArray(4096)
+                    while (err.read(drop) != -1) {
+                        // discard stderr without buffering
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
         val outBuf = ByteArrayOutputStream()
         val readerThread = Thread {
             runCatching {
