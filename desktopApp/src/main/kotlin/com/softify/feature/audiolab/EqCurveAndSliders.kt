@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -159,8 +160,9 @@ fun EqCurveAndSliders(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(LabCardRadius))
                 .background(LabCardBg)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .border(1.dp, LabCardBorder, RoundedCornerShape(LabCardRadius))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -201,7 +203,7 @@ fun EqCurveAndSliders(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(228.dp)
+                    .height(184.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(LabWellBg)
                     .padding(start = 10.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),

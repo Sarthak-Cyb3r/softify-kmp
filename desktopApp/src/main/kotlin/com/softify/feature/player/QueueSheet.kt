@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -123,7 +124,7 @@ fun QueueSheet(
     var showEarlier by remember { mutableStateOf(false) }
 
     val primaryColor = if (embeddedInPlayer) Color(0xFFF5F5F7) else StandalonePrimary
-    val secondaryColor = if (embeddedInPlayer) Color(0xB8FFFFFF) else StandaloneSecondary
+    val secondaryColor = if (embeddedInPlayer) Color(0xC2FFFFFF) else StandaloneSecondary
     val mutedColor = if (embeddedInPlayer) Color(0x88FFFFFF) else StandaloneMuted
 
     Column(
@@ -448,6 +449,7 @@ private fun NowPlayingCard(
             .clip(RoundedCornerShape(16.dp))
             .hoverable(interactionSource)
             .background(cardBg)
+            .border(1.dp, Color(0x16FFFFFF), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

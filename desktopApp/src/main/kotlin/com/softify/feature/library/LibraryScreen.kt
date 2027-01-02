@@ -193,8 +193,8 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(canvasColor)
-            .padding(start = 28.dp, end = 28.dp, top = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Header + inline search pill on wide screens, stacked on narrow
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -400,8 +400,8 @@ fun LibraryScreen(
         when {
             tab == "All" -> {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 20.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     // Mochy "Import your music here!" service icon strip + minimal KPI stat tiles
@@ -756,7 +756,7 @@ private fun ImportMusicBanner(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(cardColor)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
         Box(
             modifier = Modifier
@@ -777,7 +777,7 @@ private fun ImportMusicBanner(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -968,10 +968,11 @@ private fun LibraryStatCard(
 
     Box(
         modifier = modifier
-            .height(106.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(74.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clipToBounds()
             .background(if (hovered) hoverColor else cardColor)
+            .border(1.dp, Color(0xFF1F1F26), RoundedCornerShape(16.dp))
             .hoverable(interaction)
             .clickable(onClick = onClick),
     ) {
@@ -982,21 +983,21 @@ private fun LibraryStatCard(
             tint = Color(0x0EFFFFFF),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 10.dp, y = 12.dp)
-                .size(62.dp)
+                .offset(x = 8.dp, y = 10.dp)
+                .size(48.dp)
                 .graphicsLayer { rotationZ = -10f },
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 15.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = spec.label,
                 color = StudioTextPrimary,
-                fontSize = 15.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1004,9 +1005,9 @@ private fun LibraryStatCard(
             Text(
                 text = spec.count.toString(),
                 color = if (spec.count == 0) Color(0xFF8B8B94) else StudioTextPrimary,
-                fontSize = 36.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1.1).sp,
+                letterSpacing = (-0.8).sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
             )
@@ -1073,15 +1074,16 @@ private fun PlaylistCard(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(if (hovered) hoverColor else cardColor)
+            .border(1.dp, Color(0xFF1E1E25), RoundedCornerShape(16.dp))
             .hoverable(interaction)
             .clickable(onClick = onOpen)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.1f)
+                .aspectRatio(1.42f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(wellColor),
             contentAlignment = Alignment.Center,

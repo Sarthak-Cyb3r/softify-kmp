@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -89,6 +90,7 @@ internal val LabDotBg = Color(0xFF000000)
 internal val LabDotColor = Color(0xFF151518)
 internal val LabSheetBg = Color(0xFF070709)
 internal val LabCardBg = Color(0xFF141417)
+internal val LabCardBorder = Color(0xFF202028)
 internal val LabWellBg = Color(0xFF0B0B0D)
 internal val LabInnerRoomBg = Color(0xFF0B0B0D)
 internal val LabElevatedBg = Color(0xFF1C1C22)
@@ -208,8 +210,8 @@ fun AudioLabScreen(
                     ) {
                         LazyColumn(
                             modifier = Modifier.widthIn(max = 1040.dp).fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             item {
                                 EqCurveAndSliders(
@@ -272,8 +274,8 @@ fun AudioLabScreen(
                         )
                         LazyColumn(
                             modifier = Modifier.widthIn(max = 1040.dp).fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             item {
                                 SectionEyebrow("MUSIC TRANSITIONS")
@@ -1333,7 +1335,7 @@ private fun FxCardDeckWireframe(
         Text(
             text = when {
                 activeCount == 0 -> "all bypassed"
-                others > 0 -> "and $others other"
+                others > 0 -> if (others == 1) "and 1 other" else "and $others others"
                 else -> "1 active"
             },
             color = LabSecondaryText,
@@ -1530,6 +1532,7 @@ private fun StudioHubCard(
             .height(184.dp)
             .clip(RoundedCornerShape(LabCardRadius))
             .background(cardColor)
+            .border(1.dp, LabCardBorder, RoundedCornerShape(LabCardRadius))
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -2454,6 +2457,7 @@ private fun BentoCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(LabCardRadius))
             .background(LabCardBg)
+            .border(1.dp, LabCardBorder, RoundedCornerShape(LabCardRadius))
             .padding(20.dp),
     ) {
         Row(
@@ -2487,16 +2491,16 @@ private fun BentoCard(
 }
 
 /**
- * Tactile 56×32.dp pill toggle — Mochy-exact slate track with glowing pure white ON thumb.
+ * Tactile 56×32.dp pill toggle — high-contrast emerald ON track with crisp white thumb.
  */
 @Composable
 fun WhitePillToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) Color(0xFF5C5C66) else Color(0xFF242428),
+        targetValue = if (checked) Color(0xFF22C55E) else Color(0xFF242428),
         animationSpec = tween(170),
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) Color(0xFFFFFFFF) else Color(0xFF7A7A86),
+        targetValue = if (checked) Color(0xFFFFFFFF) else Color(0xFF8E8E98),
         animationSpec = tween(170),
     )
     val thumbOffset by animateDpAsState(

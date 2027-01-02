@@ -1,6 +1,7 @@
 package com.softify.feature.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -128,11 +129,11 @@ private val MoodsAndMoments = listOf(
     CategoryTile("Commute", Ochre, Color(0xFF322C18), Color(0xFF524729), Color(0xFF2A2414), Color(0xFFA08D50), Color(0xFF544928), Icons.Rounded.DirectionsCar, Icons.Rounded.Radio),
     CategoryTile("Energize", Olive, Color(0xFF2C261B), Color(0xFF4D412E), Color(0xFF252017), Color(0xFFC29057), Color(0xFF674775), Icons.Rounded.Bolt, Icons.Rounded.Whatshot),
     CategoryTile("Feel good", Sage, Color(0xFF263327), Color(0xFF4B5F4A), Color(0xFF253226), Color(0xFF8AA882), Color(0xFF445940), Icons.Rounded.WbSunny, Icons.Rounded.Mood),
-    CategoryTile("Focus", Slate, Color(0xFF26272B), Color(0xFF3E4852), Color(0xFF20252A), Color(0xFF6F7E89), Color(0xFF394148), Icons.Rounded.SelfImprovement, Icons.Rounded.Headphones),
-    CategoryTile("Gaming", Slate, Color(0xFF222327), Color(0xFF4A3E52), Color(0xFF25202B), Color(0xFF805D9B), Color(0xFF3E5278), Icons.Rounded.SportsEsports, Icons.Rounded.Bolt),
+    CategoryTile("Focus", Color(0xFF33525B), Color(0xFF1A2A30), Color(0xFF426570), Color(0xFF20353C), Color(0xFF6DA0AD), Color(0xFF325059), Icons.Rounded.SelfImprovement, Icons.Rounded.Headphones),
+    CategoryTile("Gaming", Color(0xFF4B3D78), Color(0xFF211B36), Color(0xFF5D4C91), Color(0xFF2A2247), Color(0xFF8C76CF), Color(0xFF453B73), Icons.Rounded.SportsEsports, Icons.Rounded.Bolt),
     CategoryTile("Party", Purple, Color(0xFF282036), Color(0xFF704260), Color(0xFF322036), Color(0xFFA84D79), Color(0xFF4A356E), Icons.Rounded.Celebration, Icons.Rounded.GraphicEq),
     CategoryTile("Romance", Crimson, Color(0xFF321818), Color(0xFF5C302D), Color(0xFF2B1717), Color(0xFF9F5157), Color(0xFF4F2429), Icons.Rounded.Favorite, Icons.Rounded.AutoAwesome),
-    CategoryTile("Sad", Slate, Color(0xFF232428), Color(0xFF4B3D39), Color(0xFF241E1C), Color(0xFF7F3434), Color(0xFF321D1D), Icons.Rounded.NightlightRound, Icons.Rounded.MusicNote),
+    CategoryTile("Sad", Color(0xFF38465C), Color(0xFF1B222E), Color(0xFF465873), Color(0xFF232C3B), Color(0xFF6D85A8), Color(0xFF334157), Icons.Rounded.NightlightRound, Icons.Rounded.MusicNote),
     CategoryTile("Sleep", Purple, Color(0xFF271F36), Color(0xFF3D344E), Color(0xFF211C2B), Color(0xFF5E5673), Color(0xFF2E2A3A), Icons.Rounded.Bedtime, Icons.Rounded.Spa),
     CategoryTile("Workout", Bronze, Color(0xFF342318), Color(0xFF593D28), Color(0xFF2A1D14), Color(0xFF9B6842), Color(0xFF4D3220), Icons.Rounded.FitnessCenter, Icons.Rounded.LocalFireDepartment),
     CategoryTile("Late night", Denim, Color(0xFF1F2334), Color(0xFF394263), Color(0xFF1A1E2E), Color(0xFF7286BD), Color(0xFF323C59), Icons.Rounded.NightlightRound, Icons.Rounded.Headphones),
@@ -702,17 +703,11 @@ private fun CategoryGridRow(
     ) {
         tiles.forEachIndexed { idx, tile ->
             val globalIdx = baseIndex + idx
-            val backUrl = if (artworkUrls.isNotEmpty()) {
-                artworkUrls[(globalIdx * 2) % artworkUrls.size]
-            } else null
-            val frontUrl = if (artworkUrls.isNotEmpty()) {
-                val baseIdx = (globalIdx * 2) % artworkUrls.size
-                val rawIdx = (globalIdx * 2 + 3) % artworkUrls.size
-                val safeIdx = if (artworkUrls.size > 1 && rawIdx == baseIdx) {
-                    (rawIdx + 1) % artworkUrls.size
-                } else rawIdx
-                artworkUrls[safeIdx]
-            } else null
+            val backIdx = globalIdx * 2
+            val frontIdx = globalIdx * 2 + 1
+            // Never cycle duplicate album covers across tiles; fall back to distinct tile icons instead
+            val backUrl = artworkUrls.getOrNull(backIdx)
+            val frontUrl = artworkUrls.getOrNull(frontIdx)
 
             MoodGenreTile(
                 tile = tile,
@@ -751,6 +746,7 @@ private fun MoodGenreTile(
                     colors = listOf(tile.startColor, tile.endColor),
                 ),
             )
+            .border(1.dp, Color(0x16FFFFFF), shape)
             .hoverable(interaction)
             .clickable(onClick = onClick),
     ) {

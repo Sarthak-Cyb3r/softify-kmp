@@ -75,7 +75,7 @@ fun DesktopSidebar(
 
     Column(
         modifier = modifier
-            .width(216.dp)
+            .width(232.dp)
             .fillMaxHeight()
             .background(railColor)
             .padding(horizontal = 12.dp, vertical = 18.dp),
@@ -286,8 +286,8 @@ fun DesktopSidebar(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "Space · ← → · F1",
-                color = if (hintHovered) tokens.textSecondary else tokens.textMuted,
+                text = "Space Play · ← → · F1 Keys",
+                color = if (hintHovered) tokens.textPrimary else tokens.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.4.sp,

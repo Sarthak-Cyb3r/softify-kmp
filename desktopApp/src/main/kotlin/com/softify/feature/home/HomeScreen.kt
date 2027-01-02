@@ -144,8 +144,8 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(StudioCanvas),
-        contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // Full-bleed edge-to-edge hero backdrop fading smoothly straight into pure #000000
         item(key = "hero") {
@@ -190,26 +190,17 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = if (selectedMood != "All") "FOR YOU · ${selectedMood.uppercase()}" else "FOR YOU",
-                            color = StudioTextMuted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 1.1.sp,
-                        )
-                        Text(
-                            text = when {
-                                isLoadingRecommendations && recommendedItems.isEmpty() -> "Refreshing recommendations..."
-                                selectedMood != "All" -> "$selectedMood picks"
-                                else -> "Recommended for you"
-                            },
-                            color = StudioTextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                        )
-                    }
+                    Text(
+                        text = when {
+                            isLoadingRecommendations && recommendedItems.isEmpty() -> "Refreshing recommendations..."
+                            selectedMood != "All" -> "$selectedMood picks"
+                            else -> "Recommended for you"
+                        },
+                        color = StudioTextPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                    )
 
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val columns = when {
@@ -295,7 +286,7 @@ private fun FeaturedHeroBanner(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(336.dp)
+            .height(268.dp)
             .clipToBounds()
             .background(StudioCanvas)
             .clickable(onClick = onPlayHero),
@@ -410,13 +401,13 @@ private fun FeaturedHeroBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 28.dp, end = 28.dp, bottom = 26.dp),
+                    .padding(start = 28.dp, end = 28.dp, bottom = 18.dp),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(182.dp)
+                        .size(144.dp)
                         .shadow(
                             elevation = 28.dp,
                             shape = RoundedCornerShape(18.dp),
@@ -621,7 +612,7 @@ private fun RecentlyPlayedCard(
 
     Column(
         modifier = Modifier
-            .width(168.dp)
+            .width(152.dp)
             .graphicsLayer {
                 scaleX = cardScale
                 scaleY = cardScale
@@ -630,11 +621,11 @@ private fun RecentlyPlayedCard(
             .hoverable(interaction)
             .clickable(onClick = onClick)
             .padding(bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(168.dp)
+                .size(152.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(if (hovered) StudioElevated else StudioCard),
             contentAlignment = Alignment.Center,

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,7 +72,7 @@ import com.softify.data.updater.ReleaseUpdate
 import kotlinx.coroutines.launch
 
 private const val APP_VERSION = "5.1.0-kmp"
-private const val BUILD_DATE = "12/31/26"
+private const val BUILD_DATE = "01/02/27"
 
 // Pure OLED Mochy-matched palette
 private val DotMatrixBg = Color(0xFF000000)
@@ -79,6 +80,7 @@ private val DotColor = Color(0xFF151518)
 private val WatermarkColor = Color(0xFF0E0E11)
 private val SheetBg = Color(0xFF08080A)
 private val CardBg = Color(0xFF141417)
+private val CardBorder = Color(0xFF202028)
 private val ElevatedBg = Color(0xFF1C1C21)
 private val PillBg = Color(0xFF222228)
 private val TicketBg = Color(0xFF161618)
@@ -87,9 +89,9 @@ private val AvatarBg = Color(0xFFDADAE0)
 private val TextPrimary = Color(0xFFF5F5F7)
 private val TextSecondary = Color(0xFF9A9AA3)
 private val TextMuted = Color(0xFF63636D)
-private val ToggleTrackOn = Color(0xFF5C5C66)
+private val ToggleTrackOn = Color(0xFF22C55E)
 private val ToggleTrackOff = Color(0xFF242428)
-private val ToggleThumbOff = Color(0xFF7A7A86)
+private val ToggleThumbOff = Color(0xFF8E8E98)
 private val LiveGreen = Color(0xFF4ADE80)
 private val StatusError = Color(0xFFFB7185)
 
@@ -229,7 +231,7 @@ fun SettingsScreen(
                 ) {
                     item(key = "header_actions") {
                         Text(
-                            text = "What you want to do?",
+                            text = "What do you want to do?",
                             color = TextPrimary,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -287,7 +289,7 @@ fun SettingsScreen(
                     // Lowercase "softify stuff" section matching "mochy stuff"
                     item(key = "section_softify_stuff") {
                         Text(
-                            text = "softify stuff",
+                            text = "Preferences",
                             color = TextPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -511,6 +513,7 @@ private fun ModulesBannerCard(
             .height(96.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(cardColor)
+            .border(1.dp, CardBorder, RoundedCornerShape(24.dp))
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -582,6 +585,7 @@ private fun AuroraGlassCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(cardColor)
+            .border(1.dp, CardBorder, RoundedCornerShape(24.dp))
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
@@ -641,6 +645,7 @@ private fun EngineStatusCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(CardBg)
+            .border(1.dp, CardBorder, RoundedCornerShape(24.dp))
             .padding(horizontal = 22.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -864,6 +869,7 @@ private fun SettingsActionTile(
             .height(132.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(cardColor)
+            .border(1.dp, CardBorder, RoundedCornerShape(24.dp))
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,

@@ -239,10 +239,10 @@ fun LyricsCanvas(
                 // Luminous translucent white neighbors over the vibrant album-tinted backdrop
                 val targetAlpha = when {
                     isActive -> 1.0f
-                    distance == 1 -> 0.40f
-                    distance == 2 -> 0.28f
-                    distance == 3 -> 0.22f
-                    else -> 0.18f
+                    distance == 1 -> 0.60f
+                    distance == 2 -> 0.44f
+                    distance == 3 -> 0.32f
+                    else -> 0.22f
                 }
                 val targetScale = when {
                     isActive -> 1.0f
@@ -373,7 +373,7 @@ fun LyricsCanvas(
                 accentColor = tokens.accent,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 32.dp, top = 4.dp),
+                    .padding(end = 32.dp, top = 12.dp),
             )
         }
     }

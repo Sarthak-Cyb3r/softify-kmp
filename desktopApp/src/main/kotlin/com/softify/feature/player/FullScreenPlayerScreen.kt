@@ -556,18 +556,6 @@ private fun AlbumArtworkCard(
                 ambientColor = Color(0x70000000),
                 spotColor = Color(0x80000000),
             )
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.00f to Color.Black,
-                        0.76f to Color.Black,
-                        1.00f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
             .clip(artShape)
             .background(Color(0x28141418)),
         contentAlignment = Alignment.Center,
