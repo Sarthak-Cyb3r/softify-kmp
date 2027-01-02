@@ -36,6 +36,7 @@ import com.softify.core.network.HttpClientFactory
 import com.softify.core.network.SoftifyImageLoader
 import com.softify.data.artwork.SpotifyArtworkResolver
 import com.softify.data.autoeq.AutoEqService
+import com.softify.data.importer.KeylessSpotifyImporter
 import com.softify.data.lyrics.CompositeLyricsProvider
 import com.softify.data.lyrics.GeniusProvider
 import com.softify.data.lyrics.KugouProvider
@@ -57,7 +58,9 @@ import com.softify.data.search.CompositeSearchEngine
 import com.softify.data.search.MonochromeSearchProvider
 import com.softify.data.search.SaavnSearchProvider
 import com.softify.data.search.SearchHistoryStore
+import com.softify.data.search.YtMusicMoodsProvider
 import com.softify.data.search.YtMusicSearchProvider
+import com.softify.data.search.YtmMoodSection
 import com.softify.data.updater.GitHubReleaseUpdater
 import com.softify.desktop.KeyboardShortcutsDialog
 import com.softify.desktop.MprisController
@@ -70,7 +73,11 @@ import com.softify.feature.extras.ScreensaverScreen
 import com.softify.feature.extras.WrappedDialog
 import com.softify.feature.home.HomeScreen
 import com.softify.feature.library.LibraryScreen
+import com.softify.feature.library.SpotifyImportSheet
 import com.softify.feature.player.FullScreenPlayerScreen
+import com.softify.feature.player.LyricsOffsetDialog
+import com.softify.feature.player.LyricsProviderDialog
+import com.softify.feature.player.SleepTimerDialog
 import com.softify.feature.player.TrackContextMenuSheet
 import com.softify.feature.playlist.AddToPlaylistDialog
 import com.softify.feature.playlist.PlaylistDetailScreen
@@ -81,6 +88,7 @@ import com.softify.feature.shell.DesktopPlayerBar
 import com.softify.feature.shell.DesktopSidebar
 import com.softify.playback.AutoplayCoordinator
 import com.softify.playback.AutoplayRecovery
+import com.softify.playback.SleepTimerController
 import com.softify.playback.SoftifyPlaybackController
 import kotlinx.coroutines.launch
 
@@ -95,19 +103,13 @@ fun main() = application {
     val spotifyArtwork = remember {
         SpotifyArtworkResolver(
             http = http,
-            clientIdProvider = {
-                db.getSetting("spotify_client_id").orEmpty()
-                    .ifBlank { System.getenv("SPOTIFY_CLIENT_ID").orEmpty() }
-            },
-            clientSecretProvider = {
-                db.getSetting("spotify_client_secret").orEmpty()
-                    .ifBlank { System.getenv("SPOTIFY_CLIENT_SECRET").orEmpty() }
-            },
             cacheGet = db::getSpotifyArtwork,
             cachePut = db::saveSpotifyArtwork,
-            spotifyOnlyProvider = { db.getSetting("spotify_only_artwork") != "false" },
+            spotifyOnlyProvider = { true },
         )
     }
+    val spotifyImporter = remember { KeylessSpotifyImporter(http) }
+    val ytMoods = remember { YtMusicMoodsProvider(http) }
     val mpris = remember { MprisController() }
     val scoreMatch: (Track, String, String, Long, String) -> Float = { target, title, artists, durMs, album ->
         engine.matchTrackScore(
@@ -163,6 +165,16 @@ fun main() = application {
                 saavnLyrics::fetch,
                 genius::fetch,
             ),
+            namedProviders = mapOf(
+                "LRCLib" to lrcLib::fetch,
+                "SimpMusic" to simpMusic::fetch,
+                "Unison" to unison::fetch,
+                "LyricsPlus" to lyricsPlus::fetch,
+                "NetEase" to netEase::fetch,
+                "KuGou" to kugou::fetch,
+                "JioSaavn" to saavnLyrics::fetch,
+                "Genius" to genius::fetch,
+            ),
         )
     }
     val autoplay = remember {
@@ -187,6 +199,7 @@ fun main() = application {
             searchByQuery = { q, limit -> searchEngine.search(q, limit = limit).results },
         )
     }
+    var sleepTimerRef by remember { mutableStateOf<SleepTimerController?>(null) }
     val controller = remember {
         SoftifyPlaybackController(
             engine = engine,
@@ -198,7 +211,11 @@ fun main() = application {
             autoplayRecovery = autoplayRecovery,
             onTrackSkipped = feedback::recordSkip,
             onTrackCompleted = feedback::recordCompletion,
+            onTrackEndedCheck = { sleepTimerRef?.onTrackEnded() == true },
         )
+    }
+    val sleepTimer = remember(controller) {
+        SleepTimerController(onExpire = controller::pauseForSleepTimer).also { sleepTimerRef = it }
     }
 
     Window(
@@ -237,9 +254,14 @@ fun main() = application {
         var dest by remember { mutableStateOf(AppDestination.HOME) }
         var showFullPlayer by remember { mutableStateOf(false) }
         var auroraGlass by remember { mutableStateOf(db.getSetting("aurora_glass") == "true") }
-        var spotifyOnlyArtwork by remember { mutableStateOf(db.getSetting("spotify_only_artwork") != "false") }
-        var spotifyClientId by remember { mutableStateOf(db.getSetting("spotify_client_id").orEmpty()) }
-        var spotifyClientSecret by remember { mutableStateOf(db.getSetting("spotify_client_secret").orEmpty()) }
+        var romanizeLyrics by remember { mutableStateOf(db.getSetting("romanize_lyrics") == "true") }
+        var lyricsOffsetMs by remember { mutableStateOf(db.getSetting("lyrics_offset_ms")?.toLongOrNull() ?: 0L) }
+        var showSpotifyImport by remember { mutableStateOf(false) }
+        var showLyricsProvider by remember { mutableStateOf(false) }
+        var showLyricsOffset by remember { mutableStateOf(false) }
+        var showSleepTimer by remember { mutableStateOf(false) }
+        var ytmMoodSections by remember { mutableStateOf<List<YtmMoodSection>>(emptyList()) }
+        val spotifyOnlyArtwork = true
         var selectedMood by remember { mutableStateOf("All") }
         var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
         var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -267,6 +289,7 @@ fun main() = application {
 
         LaunchedEffect(Unit) {
             controller.setOutputDeviceName(PipeWireDeviceProbe.activeSinkName())
+            ytmMoodSections = ytMoods.fetchMoodsAndGenres("IN")
         }
         LaunchedEffect(state.currentTrack, state.likedIds, spotifyOnlyArtwork) {
             val rawLikes = db.listLikes()
@@ -313,6 +336,50 @@ fun main() = application {
         SoftifyTheme(auroraGlass = auroraGlass) {
             if (showShortcuts) {
                 KeyboardShortcutsDialog(onDismiss = { showShortcuts = false })
+            }
+            if (showSpotifyImport) {
+                SpotifyImportSheet(
+                    onReadSpotifyLink = { url, onProgress ->
+                        spotifyImporter.importFromUrl(url, onProgress)
+                    },
+                    onCommitImport = { imported ->
+                        playlistDao.importPlaylist(imported.name, imported.coverUrl, imported.tracks)
+                        playlists = playlistDao.listPlaylists()
+                        dest = AppDestination.LIBRARY
+                    },
+                    onDismiss = { showSpotifyImport = false },
+                )
+            }
+            if (showLyricsProvider) {
+                LyricsProviderDialog(
+                    activeProvider = state.lyrics?.providerName,
+                    onSelect = { providerName ->
+                        val t = state.currentTrack ?: return@LyricsProviderDialog
+                        scope.launch {
+                            lyricsProvider.getLyricsFromProvider(t, providerName)?.let(controller::replaceLyrics)
+                        }
+                    },
+                    onDismiss = { showLyricsProvider = false },
+                )
+            }
+            if (showLyricsOffset) {
+                LyricsOffsetDialog(
+                    offsetMs = lyricsOffsetMs,
+                    onChange = { nextOff ->
+                        lyricsOffsetMs = nextOff
+                        db.setSetting("lyrics_offset_ms", nextOff.toString())
+                    },
+                    onDismiss = { showLyricsOffset = false },
+                )
+            }
+            if (showSleepTimer) {
+                SleepTimerDialog(
+                    activeLabel = sleepTimer.formatLabel(),
+                    onSelectMinutes = { mins -> sleepTimer.setMinutes(mins) },
+                    onSelectEndOfTrack = { sleepTimer.setEndOfTrack(true) },
+                    onCancel = { sleepTimer.cancel() },
+                    onDismiss = { showSleepTimer = false },
+                )
             }
             if (showWrapped) {
                 WrappedDialog(
@@ -363,6 +430,28 @@ fun main() = application {
                         menuTrack = null
                         dest = AppDestination.AUDIO_LAB
                     },
+                    onStartRadio = {
+                        menuTrack = null
+                        controller.startRadio(it)
+                    },
+                    onOpenSleepTimer = {
+                        menuTrack = null
+                        showSleepTimer = true
+                    },
+                    onToggleRomanize = {
+                        romanizeLyrics = !romanizeLyrics
+                        db.setSetting("romanize_lyrics", romanizeLyrics.toString())
+                    },
+                    romanizeEnabled = romanizeLyrics,
+                    onOpenLyricsProvider = {
+                        menuTrack = null
+                        showLyricsProvider = true
+                    },
+                    onOpenLyricsOffset = {
+                        menuTrack = null
+                        showLyricsOffset = true
+                    },
+                    sleepTimerLabel = sleepTimer.formatLabel(),
                 )
             }
             if (showCarMode) {
@@ -410,6 +499,9 @@ fun main() = application {
                     onQueueRemove = controller::removeFromQueue,
                     onQueueShuffleUpcoming = controller::shuffleUpcoming,
                     onQueueClearUpcoming = controller::clearUpcoming,
+                    romanizeLyrics = romanizeLyrics,
+                    lyricsOffsetMs = lyricsOffsetMs,
+                    onOpenTrackMenu = { menuTrack = state.currentTrack },
                 )
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -527,6 +619,10 @@ fun main() = application {
                                     artworkUrls = (history + likes + homeRecommendations)
                                         .mapNotNull { it.coverUrl?.takeIf(String::isNotBlank) }
                                         .distinct(),
+                                    ytmMoodSections = ytmMoodSections,
+                                    onFetchMoodShelves = { cat -> ytMoods.fetchCategoryShelves(cat, "IN") },
+                                    onFetchMoodPlaylistTracks = { bid -> ytMoods.fetchPlaylistTracks(bid, "IN") },
+                                    onPlayAllTracks = controller::playQueue,
                                 )
                                 dest == AppDestination.LIBRARY -> LibraryScreen(
                                     likes = likes,
@@ -545,6 +641,7 @@ fun main() = application {
                                         playlists = playlistDao.listPlaylists()
                                     },
                                     onOpenWrapped = { showWrapped = true },
+                                    onOpenImport = { showSpotifyImport = true },
                                 )
                                 dest == AppDestination.AUDIO_LAB -> AudioLabScreen(
                                     config = state.audioLab,
@@ -573,18 +670,10 @@ fun main() = application {
                                     onOpenAudioLab = { dest = AppDestination.AUDIO_LAB },
                                     onCheckUpdates = updater::checkLatest,
                                     onOpenWrapped = { showWrapped = true },
-                                    spotifyOnlyArtwork = spotifyOnlyArtwork,
-                                    spotifyClientId = spotifyClientId,
-                                    spotifyClientSecret = spotifyClientSecret,
-                                    spotifyConnected = spotifyArtwork.isReady(),
-                                    onSpotifySettingsChange = { only, cid, csec ->
-                                        spotifyOnlyArtwork = only
-                                        spotifyClientId = cid
-                                        spotifyClientSecret = csec
-                                        db.setSetting("spotify_only_artwork", only.toString())
-                                        db.setSetting("spotify_client_id", cid.trim())
-                                        db.setSetting("spotify_client_secret", csec.trim())
-                                        spotifyArtwork.invalidateToken()
+                                    romanizeLyrics = romanizeLyrics,
+                                    onToggleRomanizeLyrics = { enabled ->
+                                        romanizeLyrics = enabled
+                                        db.setSetting("romanize_lyrics", enabled.toString())
                                     },
                                 )
                             }

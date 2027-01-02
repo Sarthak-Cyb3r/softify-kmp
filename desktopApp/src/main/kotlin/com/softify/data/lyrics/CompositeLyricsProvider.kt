@@ -15,8 +15,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 class CompositeLyricsProvider(
     private val syncedProviders: List<suspend (Track) -> SyncedLyrics?>,
     private val fallbackProviders: List<suspend (Track) -> SyncedLyrics?> = emptyList(),
+    private val namedProviders: Map<String, suspend (Track) -> SyncedLyrics?> = emptyMap(),
 ) {
-    constructor(providers: List<suspend (Track) -> SyncedLyrics?>) : this(providers, emptyList())
+    constructor(providers: List<suspend (Track) -> SyncedLyrics?>) : this(providers, emptyList(), emptyMap())
+
+    suspend fun getLyricsFromProvider(track: Track, providerName: String): SyncedLyrics? {
+        val entry = namedProviders.entries.firstOrNull { it.key.equals(providerName, ignoreCase = true) }
+            ?: return getLyrics(track)
+        val res = runCatching { withTimeoutOrNull(6_000L) { entry.value(track) } }.getOrNull() ?: return null
+        return if (res.lines.isEmpty() && !res.plainLyrics.isNullOrBlank()) {
+            synthesizePacedFallback(res, track.durationMs)
+        } else {
+            res
+        }
+    }
 
     suspend fun getLyrics(track: Track): SyncedLyrics? = coroutineScope {
         val targetSec = track.durationMs / 1000L

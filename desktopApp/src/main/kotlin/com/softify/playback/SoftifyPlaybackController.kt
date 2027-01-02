@@ -54,6 +54,7 @@ class SoftifyPlaybackController(
     private val autoplayRecovery: AutoplayRecovery? = null,
     private val onTrackSkipped: (Track) -> Unit = {},
     private val onTrackCompleted: (Track) -> Unit = {},
+    private val onTrackEndedCheck: () -> Boolean = { false },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val queueManager = QueueManager()
@@ -168,6 +169,34 @@ class SoftifyPlaybackController(
         queueManager.setQueue(tracks, startIndex)
         syncQueue()
         loadCurrent()
+    }
+
+    fun replaceLyrics(lyrics: SyncedLyrics) {
+        if (_state.value.currentTrack?.id == lyrics.trackId) {
+            db.saveLyrics(lyrics)
+            _state.value = _state.value.copy(lyrics = lyrics)
+        }
+    }
+
+    fun startRadio(seed: Track) {
+        scope.launch {
+            queueManager.playSingle(spotifyArtwork?.applyCached(seed) ?: seed)
+            syncQueue()
+            loadCurrent()
+            val recs = fetchAutoplayTracks(seed)
+            if (recs.isNotEmpty()) {
+                queueManager.appendRecommendations(recs)
+                syncQueue()
+                prefetchNext()
+            }
+        }
+    }
+
+    fun pauseForSleepTimer() {
+        userPaused = true
+        engine.pause()
+        _state.value = _state.value.copy(isPlaying = false)
+        persistSession()
     }
 
     fun addToQueue(track: Track) {
@@ -349,6 +378,10 @@ class SoftifyPlaybackController(
         scope.launch {
             advanceMutex.withLock {
                 queueManager.currentTrack?.let(onTrackCompleted)
+                if (onTrackEndedCheck()) {
+                    pauseForSleepTimer()
+                    return@withLock
+                }
                 val promotedId = prefetchedTrackId
                 val next = if (promotedId != null && queueManager.peekNext()?.id != promotedId) {
                     val jumpIdx = queueManager.queue.indexOfFirst { it.id == promotedId }

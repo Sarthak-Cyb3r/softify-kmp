@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.SyncedLyrics
+import com.softify.data.lyrics.LyricsRomanizer
 import kotlin.math.abs
 
 private const val INSTRUMENTAL_GAP_MS = 8_000L
@@ -74,8 +75,11 @@ fun LyricsCanvas(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    romanizeAsMain: Boolean = false,
+    offsetMs: Long = 0L,
 ) {
     val tokens = SoftifyTokens.current
+    val effectivePosMs = (positionMs + offsetMs).coerceAtLeast(0L)
     val providerLabel = remember(lyrics) {
         lyrics?.let(::formatProviderBadge)
     }
@@ -133,16 +137,31 @@ fun LyricsCanvas(
                     if (trimmed.isEmpty()) {
                         Spacer(Modifier.height(8.dp))
                     } else {
-                        Text(
-                            text = trimmed,
-                            softWrap = true,
-                            color = Color(0xCCFFFFFF),
-                            fontSize = 25.sp,
-                            lineHeight = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        val needsRom = romanizeAsMain && LyricsRomanizer.needsRomanization(trimmed)
+                        val primaryText = if (needsRom) LyricsRomanizer.romanize(trimmed) else trimmed
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = primaryText,
+                                softWrap = true,
+                                color = Color(0xCCFFFFFF),
+                                fontSize = 25.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.2).sp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (needsRom) {
+                                Text(
+                                    text = trimmed,
+                                    softWrap = true,
+                                    color = Color(0x70FFFFFF),
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(56.dp))
@@ -163,11 +182,11 @@ fun LyricsCanvas(
 
     val lines = lyrics.lines
     val firstLineTs = lines.first().timestampMs
-    val isInIntro = firstLineTs >= INTRO_THRESHOLD_MS && positionMs < firstLineTs - 250L
+    val isInIntro = firstLineTs >= INTRO_THRESHOLD_MS && effectivePosMs < firstLineTs - 250L
     val activeIdx = if (isInIntro) {
         -1
     } else {
-        lines.indexOfLast { it.timestampMs <= positionMs + 180L }.coerceAtLeast(0)
+        lines.indexOfLast { it.timestampMs <= effectivePosMs + 180L }.coerceAtLeast(0)
     }
 
     val listState = rememberLazyListState()
@@ -251,9 +270,9 @@ fun LyricsCanvas(
                 val lineEndOffset = line.endMs?.let { (it - line.timestampMs).coerceAtLeast(1_200L) } ?: 3_500L
                 val showGapDots = isActive &&
                     gapMs >= INSTRUMENTAL_GAP_MS &&
-                    positionMs - line.timestampMs >= lineEndOffset &&
+                    effectivePosMs - line.timestampMs >= lineEndOffset &&
                     nextLineTs != null &&
-                    positionMs < nextLineTs - 300L
+                    effectivePosMs < nextLineTs - 300L
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -277,27 +296,45 @@ fun LyricsCanvas(
                                 dotColor = Color.White,
                             )
                         } else {
-                            Text(
-                                text = line.text.trim(),
-                                softWrap = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                style = TextStyle(
-                                    color = Color.White,
-                                    fontSize = if (isActive) 31.sp else 26.sp,
-                                    lineHeight = if (isActive) 40.sp else 34.sp,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                    letterSpacing = if (isActive) (-0.4).sp else (-0.2).sp,
-                                    shadow = if (isActive) {
-                                        Shadow(
-                                            color = Color(0x42FFFFFF),
-                                            offset = Offset.Zero,
-                                            blurRadius = 20f,
-                                        )
-                                    } else {
-                                        null
-                                    },
-                                ),
-                            )
+                            val rawText = line.text.trim()
+                            val needsRom = romanizeAsMain && LyricsRomanizer.needsRomanization(rawText)
+                            val primaryText = if (needsRom) LyricsRomanizer.romanize(rawText) else rawText
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = primaryText,
+                                    softWrap = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = TextStyle(
+                                        color = Color.White,
+                                        fontSize = if (isActive) 31.sp else 26.sp,
+                                        lineHeight = if (isActive) 40.sp else 34.sp,
+                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                        letterSpacing = if (isActive) (-0.4).sp else (-0.2).sp,
+                                        shadow = if (isActive) {
+                                            Shadow(
+                                                color = Color(0x42FFFFFF),
+                                                offset = Offset.Zero,
+                                                blurRadius = 20f,
+                                            )
+                                        } else {
+                                            null
+                                        },
+                                    ),
+                                )
+                                if (needsRom) {
+                                    Text(
+                                        text = rawText,
+                                        softWrap = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        style = TextStyle(
+                                            color = Color(0x88FFFFFF),
+                                            fontSize = if (isActive) 15.sp else 13.sp,
+                                            lineHeight = if (isActive) 21.sp else 18.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
 

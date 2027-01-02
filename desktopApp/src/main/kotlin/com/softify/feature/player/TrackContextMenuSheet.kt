@@ -34,7 +34,12 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +86,13 @@ fun TrackContextMenuSheet(
     onViewAlbum: (String, String) -> Unit = { _, _ -> },
     onShare: (Track) -> Unit = {},
     onOpenAudioLab: () -> Unit = {},
+    onStartRadio: (Track) -> Unit = {},
+    onOpenSleepTimer: () -> Unit = {},
+    onToggleRomanize: () -> Unit = {},
+    romanizeEnabled: Boolean = false,
+    onOpenLyricsProvider: () -> Unit = {},
+    onOpenLyricsOffset: () -> Unit = {},
+    sleepTimerLabel: String = "Off",
 ) {
     val sheetShape = RoundedCornerShape(24.dp)
 
@@ -209,43 +221,102 @@ fun TrackContextMenuSheet(
 
                 Spacer(Modifier.height(16.dp))
 
-                // 2-column action grid: Play next | Add to queue
-                Row(
+                // Video-matched 2x2 action grid: Start radio | Add to playlist / Equalizer | Sleep timer
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SheetGridActionTile(
+                            label = "Start radio",
+                            icon = Icons.Rounded.Radio,
+                            onClick = {
+                                onStartRadio(track)
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SheetGridActionTile(
+                            label = "Add to playlist",
+                            icon = Icons.Rounded.PlaylistAdd,
+                            onClick = {
+                                onAddToPlaylist(track)
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SheetGridActionTile(
+                            label = "Equalizer",
+                            icon = Icons.Rounded.GraphicEq,
+                            onClick = {
+                                onOpenAudioLab()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SheetGridActionTile(
+                            label = if (sleepTimerLabel == "Off") "Sleep timer" else sleepTimerLabel,
+                            icon = Icons.Rounded.Schedule,
+                            onClick = {
+                                onOpenSleepTimer()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Vertical stack of borderless #1D1D24 bento pill rows (video-matched)
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    SheetGridActionTile(
+                    SheetPillActionRow(
                         label = "Play next",
                         icon = Icons.Rounded.QueuePlayNext,
                         onClick = {
                             onPlayNext(track)
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f),
                     )
-                    SheetGridActionTile(
+                    SheetPillActionRow(
                         label = "Add to queue",
                         icon = Icons.Rounded.AddToQueue,
                         onClick = {
                             onAddToQueue(track)
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f),
                     )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Vertical stack of borderless #1D1D24 bento pill rows
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
                     SheetPillActionRow(
-                        label = "Add to playlist",
-                        icon = Icons.Rounded.PlaylistAdd,
+                        label = "Romanize lyrics",
+                        trailingText = if (romanizeEnabled) "ON" else "OFF",
+                        icon = Icons.Rounded.Translate,
+                        iconTint = if (romanizeEnabled) SheetAudioLabGreen else SheetTextPrimary,
                         onClick = {
-                            onAddToPlaylist(track)
+                            onToggleRomanize()
+                            onDismiss()
+                        },
+                    )
+                    SheetPillActionRow(
+                        label = "Lyrics provider",
+                        icon = Icons.Rounded.Subtitles,
+                        onClick = {
+                            onOpenLyricsProvider()
+                            onDismiss()
+                        },
+                    )
+                    SheetPillActionRow(
+                        label = "Lyrics offset",
+                        icon = Icons.Rounded.Tune,
+                        onClick = {
+                            onOpenLyricsOffset()
                             onDismiss()
                         },
                     )
@@ -272,15 +343,6 @@ fun TrackContextMenuSheet(
                         icon = Icons.Rounded.Share,
                         onClick = {
                             onShare(track)
-                            onDismiss()
-                        },
-                    )
-                    SheetPillActionRow(
-                        label = "Open Audio Lab",
-                        icon = Icons.Rounded.GraphicEq,
-                        iconTint = SheetAudioLabGreen,
-                        onClick = {
-                            onOpenAudioLab()
                             onDismiss()
                         },
                     )

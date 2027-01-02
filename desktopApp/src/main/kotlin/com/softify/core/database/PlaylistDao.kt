@@ -63,6 +63,52 @@ class PlaylistDao(
         return Playlist(id = id, name = clean)
     }
 
+    /** Fast transactional batch import for 100-10,000+ track Spotify playlists. */
+    fun importPlaylist(name: String, coverUrl: String?, tracks: List<Track>): Playlist {
+        val clean = name.trim().ifEmpty { "Imported Playlist" }
+        val id = "pl_${UUID.randomUUID().toString().take(8)}"
+        val resolvedCover = coverUrl ?: tracks.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl
+        val prevAuto = conn.autoCommit
+        conn.autoCommit = false
+        try {
+            conn.prepareStatement("INSERT INTO playlists(id, name, cover_url, created_at) VALUES(?, ?, ?, ?)").use { ps ->
+                ps.setString(1, id)
+                ps.setString(2, clean)
+                ps.setString(3, resolvedCover)
+                ps.setLong(4, System.currentTimeMillis())
+                ps.executeUpdate()
+            }
+            conn.prepareStatement(
+                """
+                INSERT OR IGNORE INTO playlist_tracks
+                (playlist_id, track_id, source_id, title, artist, album, duration_ms, cover_url, position)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                """.trimIndent(),
+            ).use { ps ->
+                tracks.forEachIndexed { idx, track ->
+                    ps.setString(1, id)
+                    ps.setString(2, track.id)
+                    ps.setString(3, track.sourceId)
+                    ps.setString(4, track.title)
+                    ps.setString(5, track.artist)
+                    ps.setString(6, track.album)
+                    ps.setLong(7, track.durationMs)
+                    ps.setString(8, track.coverUrl)
+                    ps.setInt(9, idx)
+                    ps.addBatch()
+                }
+                ps.executeBatch()
+            }
+            conn.commit()
+        } catch (t: Throwable) {
+            runCatching { conn.rollback() }
+            throw t
+        } finally {
+            conn.autoCommit = prevAuto
+        }
+        return Playlist(id = id, name = clean, coverUrl = resolvedCover, trackIds = tracks.map { it.id })
+    }
+
     fun renamePlaylist(id: String, name: String) {
         conn.prepareStatement("UPDATE playlists SET name = ? WHERE id = ?").use { ps ->
             ps.setString(1, name.trim())

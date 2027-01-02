@@ -101,6 +101,8 @@ fun SettingsScreen(
     onOpenAudioLab: () -> Unit,
     onCheckUpdates: (suspend () -> ReleaseUpdate?)? = null,
     onOpenWrapped: () -> Unit = {},
+    romanizeLyrics: Boolean = false,
+    onToggleRomanizeLyrics: (Boolean) -> Unit = {},
     spotifyOnlyArtwork: Boolean = true,
     spotifyClientId: String = "",
     spotifyClientSecret: String = "",
@@ -307,14 +309,50 @@ fun SettingsScreen(
                         )
                     }
 
-                    item(key = "spotify_artwork_card") {
-                        SpotifyArtworkSettingsCard(
-                            spotifyOnly = spotifyOnlyArtwork,
-                            clientId = spotifyClientId,
-                            clientSecret = spotifyClientSecret,
-                            connected = spotifyConnected,
-                            onSave = onSpotifySettingsChange,
-                        )
+                    item(key = "now_playing_romanize_card") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(CardBg)
+                                .padding(horizontal = 22.dp, vertical = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(PillBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Romanisation as the main line",
+                                    color = TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Transliterate Hindi, Punjabi, Bengali, Korean, Japanese & Cyrillic lyrics",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            SettingsPillToggle(
+                                checked = romanizeLyrics,
+                                onCheckedChange = onToggleRomanizeLyrics,
+                            )
+                        }
                     }
 
                     // GitHub Releases card

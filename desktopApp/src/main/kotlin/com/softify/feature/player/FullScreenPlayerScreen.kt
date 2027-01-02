@@ -125,6 +125,9 @@ fun FullScreenPlayerScreen(
     onQueueRemove: (Int) -> Unit = {},
     onQueueShuffleUpcoming: () -> Unit = {},
     onQueueClearUpcoming: () -> Unit = {},
+    romanizeLyrics: Boolean = false,
+    lyricsOffsetMs: Long = 0L,
+    onOpenTrackMenu: () -> Unit = {},
 ) {
     val track = state.currentTrack
     val dur = state.durationMs.coerceAtLeast(1L)
@@ -341,6 +344,8 @@ fun FullScreenPlayerScreen(
                                     lyrics = state.lyrics,
                                     positionMs = state.positionMs,
                                     onSeek = onSeek,
+                                    romanizeAsMain = romanizeLyrics,
+                                    offsetMs = lyricsOffsetMs,
                                 )
                             }
                         }
@@ -471,6 +476,8 @@ fun FullScreenPlayerScreen(
                                     lyrics = state.lyrics,
                                     positionMs = state.positionMs,
                                     onSeek = onSeek,
+                                    romanizeAsMain = romanizeLyrics,
+                                    offsetMs = lyricsOffsetMs,
                                 )
                             }
                         }

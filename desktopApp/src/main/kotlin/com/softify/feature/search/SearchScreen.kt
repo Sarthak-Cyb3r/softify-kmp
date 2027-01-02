@@ -188,6 +188,10 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit = {},
     onClearHistory: () -> Unit = {},
     artworkUrls: List<String> = emptyList(),
+    ytmMoodSections: List<com.softify.data.search.YtmMoodSection> = emptyList(),
+    onFetchMoodShelves: (suspend (com.softify.data.search.YtmMoodCategory) -> List<com.softify.data.search.YtmCategoryShelf>)? = null,
+    onFetchMoodPlaylistTracks: (suspend (String) -> List<Track>)? = null,
+    onPlayAllTracks: (List<Track>, Int) -> Unit = { list, idx -> list.getOrNull(idx)?.let(onPlayTrack) },
 ) {
     val tokens = SoftifyTokens.current
     val canvasColor = if (tokens.isGlass) tokens.background else StudioCanvas
@@ -611,60 +615,71 @@ fun SearchScreen(
                             }
                         }
 
-                        item(key = "header_moods") {
-                            Text(
-                                text = "Moods & moments",
-                                color = StudioTextPrimary,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.4).sp,
-                                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-                            )
-                        }
-
-                        items(moodRows, key = { row -> "mood_${columns}_${row.first().label}" }) { row ->
-                            val rowStartIndex = remember(row) {
-                                MoodsAndMoments.indexOfFirst { it.label == row.first().label }.coerceAtLeast(0)
+                        if (ytmMoodSections.isNotEmpty() && onFetchMoodShelves != null && onFetchMoodPlaylistTracks != null) {
+                            item(key = "ytm_moods_and_genres_live") {
+                                MoodsAndGenresBrowser(
+                                    sections = ytmMoodSections,
+                                    onFetchShelves = onFetchMoodShelves,
+                                    onFetchPlaylistTracks = onFetchMoodPlaylistTracks,
+                                    onPlayTracks = onPlayAllTracks,
+                                )
                             }
-                            CategoryGridRow(
-                                tiles = row,
-                                columns = columns,
-                                baseIndex = rowStartIndex,
-                                artworkUrls = cleanArtworkUrls,
-                                onSelect = { label ->
-                                    val q = "$label music"
-                                    query = q
-                                    submitSearch(q)
-                                },
-                            )
-                        }
-
-                        item(key = "header_genres") {
-                            Text(
-                                text = "Genres",
-                                color = StudioTextPrimary,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.4).sp,
-                                modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
-                            )
-                        }
-
-                        items(genreRows, key = { row -> "genre_${columns}_${row.first().label}" }) { row ->
-                            val rowStartIndex = remember(row) {
-                                MoodsAndMoments.size + Genres.indexOfFirst { it.label == row.first().label }.coerceAtLeast(0)
+                        } else {
+                            item(key = "header_moods") {
+                                Text(
+                                    text = "Moods & moments",
+                                    color = StudioTextPrimary,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                                )
                             }
-                            CategoryGridRow(
-                                tiles = row,
-                                columns = columns,
-                                baseIndex = rowStartIndex,
-                                artworkUrls = cleanArtworkUrls,
-                                onSelect = { label ->
-                                    val q = "$label music"
-                                    query = q
-                                    submitSearch(q)
-                                },
-                            )
+
+                            items(moodRows, key = { row -> "mood_${columns}_${row.first().label}" }) { row ->
+                                val rowStartIndex = remember(row) {
+                                    MoodsAndMoments.indexOfFirst { it.label == row.first().label }.coerceAtLeast(0)
+                                }
+                                CategoryGridRow(
+                                    tiles = row,
+                                    columns = columns,
+                                    baseIndex = rowStartIndex,
+                                    artworkUrls = cleanArtworkUrls,
+                                    onSelect = { label ->
+                                        val q = "$label music"
+                                        query = q
+                                        submitSearch(q)
+                                    },
+                                )
+                            }
+
+                            item(key = "header_genres") {
+                                Text(
+                                    text = "Genres",
+                                    color = StudioTextPrimary,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
+                                )
+                            }
+
+                            items(genreRows, key = { row -> "genre_${columns}_${row.first().label}" }) { row ->
+                                val rowStartIndex = remember(row) {
+                                    MoodsAndMoments.size + Genres.indexOfFirst { it.label == row.first().label }.coerceAtLeast(0)
+                                }
+                                CategoryGridRow(
+                                    tiles = row,
+                                    columns = columns,
+                                    baseIndex = rowStartIndex,
+                                    artworkUrls = cleanArtworkUrls,
+                                    onSelect = { label ->
+                                        val q = "$label music"
+                                        query = q
+                                        submitSearch(q)
+                                    },
+                                )
+                            }
                         }
                     }
                 }

@@ -108,6 +108,7 @@ fun LibraryScreen(
     onOpenPlaylist: (Playlist) -> Unit = {},
     onDeletePlaylist: (Playlist) -> Unit = {},
     onOpenWrapped: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     onPlayAll: (List<Track>, Int) -> Unit = { list, i -> list.getOrNull(i)?.let(onPlayTrack) },
 ) {
     val tokens = SoftifyTokens.current
@@ -411,7 +412,11 @@ fun LibraryScreen(
                                     cardColor = cardColor,
                                     selectedService = selectedImportService,
                                     onServiceClick = { service ->
-                                        selectedImportService = if (selectedImportService == service) null else service
+                                        if (service == "Spotify") {
+                                            onOpenImport()
+                                        } else {
+                                            selectedImportService = if (selectedImportService == service) null else service
+                                        }
                                     },
                                     onDismiss = { showImportBanner = false },
                                 )
@@ -811,11 +816,7 @@ private fun ImportMusicBanner(
                     letterSpacing = (-0.4).sp,
                 )
                 Text(
-                    text = if (selectedService != null) {
-                        "$selectedService playlist importer is coming soon"
-                    } else {
-                        "Bring playlists from Spotify, Apple Music, Tidal & YouTube Music"
-                    },
+                    text = "Keyless Spotify importer · Paste any playlist, album, or track link",
                     color = StudioTextSecondary,
                     fontSize = 12.5.sp,
                     maxLines = 1,
