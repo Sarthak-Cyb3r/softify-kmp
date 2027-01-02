@@ -1451,7 +1451,7 @@ impl SoftifyApp {
                 Ok(())
             }
             Err(e) => {
-                if self.play_generation.load(Ordering::SeqCst) != gen_id {
+                if self.play_generation.load(std::sync::atomic::Ordering::SeqCst) != gen_id {
                     return Err(format!("Superseded playback resolve for '{}'", track.title));
                 }
                 let err_msg = format!("Playback resolve failed for '{}': {e}", track.title);
