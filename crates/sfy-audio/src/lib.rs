@@ -1263,7 +1263,7 @@ fn run_decode_loop(
             if !stop.load(Ordering::Relaxed) {
                 send_snap(&mut |s| {
                     s.status = PlaybackStatus::Error;
-                    s.last_error = Some(e);
+                    s.last_error = Some(e.clone());
                 });
             }
             return;
@@ -1679,7 +1679,7 @@ fn run_decode_loop(
                 if !stop.load(Ordering::Relaxed) {
                     send_snap(&mut |s| {
                         s.status = PlaybackStatus::Error;
-                        s.last_error = Some(e);
+                        s.last_error = Some(e.clone());
                     });
                 }
                 break;
