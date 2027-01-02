@@ -734,10 +734,20 @@ impl EngineHandle {
                             prev.store(true, Ordering::SeqCst);
                         }
                         if let Some(prev_q) = active_queued_next.take() {
-                            *prev_q.lock().unwrap() = None;
+                            if let Ok(mut g) = prev_q.lock() {
+                                *g = None;
+                            }
                         }
                         break;
                     }
+                }
+            }
+            if let Some(prev) = active_stop.take() {
+                prev.store(true, Ordering::SeqCst);
+            }
+            if let Some(prev_q) = active_queued_next.take() {
+                if let Ok(mut g) = prev_q.lock() {
+                    *g = None;
                 }
             }
         });

@@ -1,22 +1,20 @@
 package com.softify.playback
 
 import com.softify.core.model.Track
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * In-flight-safe autoplay coordinator: awaits existing fetch instead of racing or stopping playback.
+ * In-flight-safe autoplay coordinator: serializes fetches per seed without cancellation bleed.
  */
 class AutoplayCoordinator(
     private val fetchRelated: suspend (Track) -> List<Track>,
     private val fetchArtistFallback: suspend (Track) -> List<Track>,
 ) {
-    private var inFlightSeedId: String? = null
-    private var inFlight: Deferred<List<Track>>? = null
+    private val mutex = Mutex()
 
-    suspend fun fetchNextTracks(seed: Track, existingQueue: List<Track>): List<Track> = coroutineScope {
-        if (seed.isPodcast) return@coroutineScope emptyList()
+    suspend fun fetchNextTracks(seed: Track, existingQueue: List<Track>): List<Track> {
+        if (seed.isPodcast) return emptyList()
         val existingIds = buildSet {
             for (t in existingQueue) {
                 add(t.id)
@@ -25,31 +23,15 @@ class AutoplayCoordinator(
             add(seed.id)
             add(seed.sourceId)
         }
-        val currentJob = inFlight
-        val raw = if (currentJob != null && inFlightSeedId == seed.id && currentJob.isActive) {
-            runCatching { currentJob.await() }.getOrDefault(emptyList())
-        } else {
-            val job = async {
-                val related = runCatching { fetchRelated(seed) }.getOrDefault(emptyList())
+        return mutex.withLock {
+            val related = runCatching { fetchRelated(seed) }.getOrDefault(emptyList())
+                .filter { it.id !in existingIds && it.sourceId !in existingIds }
+            if (related.isNotEmpty()) {
+                related
+            } else {
+                runCatching { fetchArtistFallback(seed) }.getOrDefault(emptyList())
                     .filter { it.id !in existingIds && it.sourceId !in existingIds }
-                if (related.isNotEmpty()) {
-                    related
-                } else {
-                    runCatching { fetchArtistFallback(seed) }.getOrDefault(emptyList())
-                        .filter { it.id !in existingIds && it.sourceId !in existingIds }
-                }
-            }
-            inFlightSeedId = seed.id
-            inFlight = job
-            try {
-                job.await()
-            } finally {
-                if (inFlight === job) {
-                    inFlight = null
-                    inFlightSeedId = null
-                }
             }
         }
-        raw.filter { it.id !in existingIds && it.sourceId !in existingIds }
     }
 }

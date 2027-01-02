@@ -68,7 +68,9 @@ import com.softify.feature.search.SearchScreen
 import com.softify.feature.settings.SettingsScreen
 import com.softify.playback.AutoplayCoordinator
 import com.softify.playback.SoftifyPlaybackController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 object SoftifyAndroidApp {
@@ -205,10 +207,13 @@ class MainActivity : ComponentActivity() {
             var history by remember { mutableStateOf(db.listHistory()) }
             var playlists by remember { mutableStateOf(playlistDao.listPlaylists()) }
             var openPlaylist by remember { mutableStateOf<Playlist?>(null) }
+            var openPlaylistTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+            var playlistReloadToken by remember { mutableStateOf(0) }
             var openArtist by remember { mutableStateOf<String?>(null) }
             var artistTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
             var openAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
             var albumTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+            var telemetry by remember { mutableStateOf<com.softify.core.native.EngineTelemetry?>(null) }
             var showCarMode by remember { mutableStateOf(false) }
             var showScreensaver by remember { mutableStateOf(false) }
             var showWrapped by remember { mutableStateOf(false) }
@@ -218,6 +223,19 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 controller.setOutputDeviceName(AndroidAudioDeviceProbe.activeOutputName(applicationContext))
                 runCatching { startService(Intent(applicationContext, SoftifyMediaService::class.java)) }
+            }
+            LaunchedEffect(tab, state.positionMs / 2000L) {
+                if (tab == MobileTab.AUDIO_LAB) {
+                    telemetry = withContext(Dispatchers.IO) { engine.readTelemetry() }
+                }
+            }
+            LaunchedEffect(openPlaylist?.id, playlistReloadToken) {
+                val pid = openPlaylist?.id
+                openPlaylistTracks = if (pid == null) {
+                    emptyList()
+                } else {
+                    withContext(Dispatchers.IO) { playlistDao.listTracks(pid) }
+                }
             }
             LaunchedEffect(state.currentTrack, state.likedIds) {
                 likes = db.listLikes()
@@ -264,7 +282,7 @@ class MainActivity : ComponentActivity() {
                         isLiked = target.id in state.likedIds,
                         onDismiss = { menuTrack = null },
                         onToggleLike = controller::toggleLike,
-                        onPlayNext = controller::addToQueue,
+                        onPlayNext = controller::playNext,
                         onAddToQueue = controller::addToQueue,
                         onAddToPlaylist = {
                             menuTrack = null
@@ -338,13 +356,14 @@ class MainActivity : ComponentActivity() {
                             when {
                                 activePlaylist != null -> PlaylistDetailScreen(
                                     playlist = activePlaylist,
-                                    tracks = playlistDao.listTracks(activePlaylist.id),
+                                    tracks = openPlaylistTracks,
                                     onBack = { openPlaylist = null },
                                     onPlayAll = controller::playQueue,
                                     onRemoveTrack = { trackId ->
                                         playlistDao.removeTrack(activePlaylist.id, trackId)
                                         playlists = playlistDao.listPlaylists()
                                         openPlaylist = playlists.find { it.id == activePlaylist.id }
+                                        playlistReloadToken += 1
                                     },
                                 )
                                 activeArtist != null -> ArtistDetailScreen(
@@ -439,7 +458,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     autoEqService = autoEq,
                                     onAuditionOriginalChange = controller::setAuditionOriginal,
-                                    telemetry = remember(state.positionMs / 2000L) { engine.readTelemetry() },
+                                    telemetry = telemetry,
                                     onProbeServer = { url -> MonochromeServerProbe.probe(http, url) },
                                 )
                                 tab == MobileTab.SETTINGS -> SettingsScreen(

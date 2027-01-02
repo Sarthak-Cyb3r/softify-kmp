@@ -3,9 +3,12 @@ package com.softify.data.autoeq
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.math.abs
 import kotlin.math.log2
 
@@ -19,7 +22,7 @@ class AutoEqService(
     private val cacheFile: File = File(System.getProperty("user.home"), ".softify-kmp/autoeq_index.md"),
 ) {
     private val isoBands = listOf(31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
-    private var entries: List<AutoEqEntry> = emptyList()
+    @Volatile private var entries: List<AutoEqEntry> = emptyList()
 
     suspend fun search(query: String, limit: Int = 20): List<AutoEqEntry> {
         val list = loadIndex()
@@ -29,7 +32,11 @@ class AutoEqService(
     }
 
     suspend fun fetchProfile(entry: AutoEqEntry): List<Float>? = runCatching {
-        val encoded = entry.path.split('/').joinToString("/") {
+        val segments = entry.path.split('/')
+        if (segments.isEmpty() || segments.any { it.isBlank() || it == "." || it == ".." || it.contains('\\') || it.any { ch -> ch.code < 0x20 } }) {
+            return@runCatching null
+        }
+        val encoded = segments.joinToString("/") {
             URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
         val modelName = URLEncoder.encode(entry.name, "UTF-8").replace("+", "%20")
@@ -60,20 +67,29 @@ class AutoEqService(
     }
 
     private suspend fun loadIndex(): List<AutoEqEntry> {
-        if (entries.isNotEmpty()) return entries
+        entries.takeIf { it.isNotEmpty() }?.let { return it }
         val sevenDaysMs = 7L * 24L * 3600_000L
-        val md = if (cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() < sevenDaysMs) {
-            cacheFile.readText()
-        } else {
-            runCatching {
-                val raw = http.get("https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md").bodyAsText()
+        val md = withContext(Dispatchers.IO) {
+            if (cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() < sevenDaysMs) {
+                cacheFile.readText()
+            } else {
+                null
+            }
+        } ?: runCatching {
+            val raw = http.get("https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md").bodyAsText()
+            withContext(Dispatchers.IO) {
                 cacheFile.parentFile?.mkdirs()
-                cacheFile.writeText(raw)
-                raw
-            }.getOrElse { if (cacheFile.exists()) cacheFile.readText() else "" }
+                val tmp = File(cacheFile.parentFile, "${cacheFile.name}.tmp")
+                tmp.writeText(raw)
+                Files.move(tmp.toPath(), cacheFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            }
+            raw
+        }.getOrElse {
+            withContext(Dispatchers.IO) { if (cacheFile.exists()) cacheFile.readText() else "" }
         }
         val linkRe = Regex("""\[([^]]+)]\(\./([^)]+)\)""")
-        entries = linkRe.findAll(md).map { AutoEqEntry(it.groupValues[1].trim(), it.groupValues[2].trim()) }.toList()
-        return entries
+        val parsed = linkRe.findAll(md).map { AutoEqEntry(it.groupValues[1].trim(), it.groupValues[2].trim()) }.toList()
+        entries = parsed
+        return parsed
     }
 }

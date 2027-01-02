@@ -34,16 +34,21 @@ fun EightDOrbitCanvas(
 ) {
     val safeHz = speedHz.coerceIn(0.05f, 0.8f)
     val periodMs = (1000f / safeHz).toInt().coerceIn(1200, 20000)
-    val transition = rememberInfiniteTransition(label = "eight_d_orbit")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = periodMs, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "eight_d_phase",
-    )
+    val phase = if (enabled) {
+        val transition = rememberInfiniteTransition(label = "eight_d_orbit")
+        val animPhase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = periodMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "eight_d_phase",
+        )
+        animPhase
+    } else {
+        0f
+    }
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)

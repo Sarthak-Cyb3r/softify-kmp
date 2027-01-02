@@ -1499,10 +1499,13 @@ impl AudioLabDsp {
     #[inline]
     fn sample_ring(buf: &[f32], pos: f32) -> f32 {
         let len = buf.len();
+        if len == 0 {
+            return 0.0;
+        }
         let p = pos.rem_euclid(len as f32);
-        let i0 = p as usize;
+        let i0 = (p as usize) % len;
         let i1 = (i0 + 1) % len;
-        let f = p - i0 as f32;
+        let f = (p - i0 as f32).clamp(0.0, 1.0);
         buf[i0] * (1.0 - f) + buf[i1] * f
     }
 
@@ -1637,5 +1640,18 @@ impl AudioLabDsp {
             shared.vocal_activity_pct.store((vocal_gate * 100.0).round() as u32, Ordering::Relaxed);
             shared.beat_strength_pct.store((self.bt_beat_strength.clamp(0.0, 1.0) * 100.0).round() as u32, Ordering::Relaxed);
         }
+    }
+}
+
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    #[test]
+    fn sample_ring_never_panics_on_tiny_negative_wrap() {
+        let buf = vec![0.25f32; 3072];
+        let v = AudioLabDsp::sample_ring(&buf, -1e-7_f32);
+        assert!(v.is_finite());
+        assert_eq!(AudioLabDsp::sample_ring(&[], -1.0), 0.0);
     }
 }

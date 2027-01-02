@@ -274,17 +274,22 @@ impl SoftifyCore {
                 SoftifyApp::new(providers, priority, engine, store_arc, restored)
             });
 
-            let listener: Arc<Mutex<Option<Box<dyn CoreEventListener>>>> =
+            let listener: Arc<Mutex<Option<Arc<dyn CoreEventListener>>>> =
                 Arc::new(Mutex::new(None));
             let listener_clone = listener.clone();
             let mut rx = app.subscribe();
             runtime.spawn(async move {
-                while let Ok(snap) = rx.recv().await {
-                    let ffi_snap = to_ffi_snapshot(&snap);
-                    if let Ok(guard) = listener_clone.lock() {
-                        if let Some(ref cb) = *guard {
-                            cb.on_state_changed(ffi_snap);
+                loop {
+                    match rx.recv().await {
+                        Ok(snap) => {
+                            let ffi_snap = to_ffi_snapshot(&snap);
+                            let cb = listener_clone.lock().ok().and_then(|g| g.clone());
+                            if let Some(cb) = cb {
+                                cb.on_state_changed(ffi_snap);
+                            }
                         }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }
                 }
             });
@@ -298,11 +303,12 @@ impl SoftifyCore {
     }
 
     pub fn set_listener(&self, listener: Box<dyn CoreEventListener>) {
+        let cb: Arc<dyn CoreEventListener> = Arc::from(listener);
         if let Ok(mut g) = self.listener.lock() {
-            let snap = to_ffi_snapshot(&self.app.snapshot());
-            listener.on_state_changed(snap);
-            *g = Some(listener);
+            *g = Some(cb.clone());
         }
+        let snap = to_ffi_snapshot(&self.app.snapshot());
+        cb.on_state_changed(snap);
     }
 
     pub fn current_state(&self) -> FfiStateSnapshot {

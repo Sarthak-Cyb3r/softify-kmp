@@ -47,6 +47,8 @@ impl SqliteStore {
             }
         };
 
+        conn.pragma_update(None, "busy_timeout", 5000)
+            .map_err(|e| StoreError::Backend(e.to_string()))?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|e| StoreError::Backend(e.to_string()))?;
         conn.pragma_update(None, "foreign_keys", "ON")
@@ -251,8 +253,17 @@ impl Store for SqliteStore {
             )
             .map_err(|e| StoreError::Backend(e.to_string()))?;
 
+        let fts_query = query
+            .split_whitespace()
+            .filter(|t| !t.is_empty())
+            .map(|t| format!("\"{}\"", t.replace('"', "\"\"")))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if fts_query.is_empty() {
+            return Ok(Vec::new());
+        }
         let rows = stmt
-            .query_map(params![query, limit], |row| {
+            .query_map(params![fts_query, limit], |row| {
                 let artists_json: String = row.get(2)?;
                 let artists: Vec<ArtistRef> =
                     serde_json::from_str(&artists_json).unwrap_or_default();
@@ -985,5 +996,16 @@ mod tests {
         let hist2 = store.list_history(10).unwrap();
         assert_eq!(hist2.len(), 2);
         assert_eq!(hist2[0].title, "Tum Hi Ho");
+    }
+
+    #[test]
+    fn search_tracks_handles_fts5_special_characters() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        let t = sample_track("s1", "Don't Stop (Lo-Fi)");
+        let tid = TrackId("jiosaavn:s1".into());
+        store.save_track(&tid, &t).unwrap();
+        let res = store.search_tracks("don't \"lo-fi\" (stop)", 10).unwrap();
+        assert!(res.iter().all(|(id, _)| !id.0.is_empty()));
+        assert!(store.search_tracks("   ", 10).unwrap().is_empty());
     }
 }

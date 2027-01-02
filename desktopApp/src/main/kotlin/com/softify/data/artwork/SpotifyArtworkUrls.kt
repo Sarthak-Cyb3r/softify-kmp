@@ -1,5 +1,7 @@
 package com.softify.data.artwork
 
+import java.net.URI
+
 /**
  * Pure URL classification & resolution helpers for Spotify CDN artwork.
  *
@@ -13,10 +15,18 @@ object SpotifyArtworkUrls {
 
     fun isSpotifyCoverUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        val lower = url.lowercase()
-        return lower.startsWith("https://i.scdn.co/image/") ||
-            lower.startsWith("https://mosaic.scdn.co/") ||
-            lower.contains(".spotifycdn.com/image/")
+        return runCatching {
+            val uri = URI(url.trim())
+            if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) return false
+            val host = uri.host?.lowercase() ?: return false
+            val path = uri.rawPath.orEmpty().lowercase()
+            when {
+                host == "i.scdn.co" -> path.startsWith("/image/")
+                host == "mosaic.scdn.co" -> path.startsWith("/")
+                host.endsWith(".spotifycdn.com") -> path.startsWith("/image/")
+                else -> false
+            }
+        }.getOrDefault(false)
     }
 
     /** Fast 300x300 variant for list rows, grid tiles, and mini-player bar. */

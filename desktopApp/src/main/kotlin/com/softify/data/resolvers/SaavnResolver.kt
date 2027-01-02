@@ -48,7 +48,8 @@ class SaavnResolver(
             val score = scoreMatch(track, title, artists, durMs, album)
             val is320 = mi["320kbps"]?.jsonPrimitive?.content == "true"
             val betterQualityTie = bestEnc != null && is320 && !best320 && score >= (bestScore - 0.04f).coerceAtLeast(0.60f)
-            if (score >= bestScore || betterQualityTie) {
+            val beatsCurrent = score > bestScore || (score == bestScore && (is320 || !best320)) || betterQualityTie
+            if (bestEnc == null && score >= bestScore || (bestEnc != null && beatsCurrent)) {
                 bestScore = maxOf(bestScore, score)
                 bestEnc = enc
                 best320 = is320
@@ -90,7 +91,8 @@ class SaavnResolver(
                     val score = scoreMatch(track, title, artists, durMs, album)
                     val is320 = so["320kbps"]?.jsonPrimitive?.content == "true"
                     val betterQualityTie = bestEnc != null && is320 && !best320 && score >= (bestScore - 0.04f).coerceAtLeast(0.60f)
-                    if (score >= bestScore || betterQualityTie) {
+                    val beatsCurrent = score > bestScore || (score == bestScore && (is320 || !best320)) || betterQualityTie
+                    if (bestEnc == null && score >= bestScore || (bestEnc != null && beatsCurrent)) {
                         bestScore = maxOf(bestScore, score)
                         bestEnc = enc
                         best320 = is320
@@ -120,10 +122,10 @@ class SaavnResolver(
 
     private fun unescape(s: String): String = s
         .replace("&quot;", "\"")
-        .replace("&amp;", "&")
         .replace("&#039;", "'")
         .replace("&apos;", "'")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
+        .replace("&amp;", "&")
         .trim()
 }

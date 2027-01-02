@@ -17,9 +17,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,19 +63,20 @@ class SoftifyPlaybackController(
     private val advanceMutex = Mutex()
     private var playJob: Job? = null
     private var prefetchJob: Job? = null
-    private var activePlayGen: Long = 0L
-    private var lastEngineSeq: Long = 0L
-    private var expectingInitialSeq: Boolean = false
-    private var hasLoadedCurrentStream: Boolean = false
-    private var lastPersistMs: Long = 0L
-    private var retryAttemptsForTrack: Int = 0
-    private var lastRetryMs: Long = 0L
-    private var userPaused: Boolean = false
-    private var isRetrying: Boolean = false
-    private var consecutiveStreamSkips: Int = 0
-    private var autoplayBufferInFlight: Boolean = false
-    private var prefetchedTrackId: String? = null
-    private var prefetchedStream: StreamInfo? = null
+    private var radioJob: Job? = null
+    @Volatile private var activePlayGen: Long = 0L
+    @Volatile private var lastEngineSeq: Long = 0L
+    @Volatile private var expectingInitialSeq: Boolean = false
+    @Volatile private var hasLoadedCurrentStream: Boolean = false
+    @Volatile private var lastPersistMs: Long = 0L
+    @Volatile private var retryAttemptsForTrack: Int = 0
+    @Volatile private var lastRetryMs: Long = 0L
+    @Volatile private var userPaused: Boolean = false
+    @Volatile private var isRetrying: Boolean = false
+    @Volatile private var consecutiveStreamSkips: Int = 0
+    @Volatile private var autoplayBufferInFlight: Boolean = false
+    @Volatile private var prefetchedTrackId: String? = null
+    @Volatile private var prefetchedStream: StreamInfo? = null
 
     private val initialAudioLab = AudioLabPersistence.decode(db.getSetting(KEY_AUDIO_LAB))
     private val initialSession = SessionSnapshot.decode(db.getSetting(KEY_SESSION))
@@ -139,13 +142,15 @@ class SoftifyPlaybackController(
                         retryCurrentFresh(snap.positionMs)
                     }
                 }
-                _state.value = _state.value.copy(
-                    isPlaying = snap.status == EngineStatus.PLAYING || snap.status == EngineStatus.BUFFERING,
-                    isBuffering = snap.status == EngineStatus.BUFFERING,
-                    positionMs = snap.positionMs,
-                    durationMs = if (snap.durationMs > 0L) snap.durationMs else cur.durationMs,
-                    error = snap.lastError,
-                )
+                _state.update { s ->
+                    s.copy(
+                        isPlaying = snap.status == EngineStatus.PLAYING || snap.status == EngineStatus.BUFFERING,
+                        isBuffering = snap.status == EngineStatus.BUFFERING,
+                        positionMs = snap.positionMs,
+                        durationMs = if (snap.durationMs > 0L) snap.durationMs else s.durationMs,
+                        error = snap.lastError,
+                    )
+                }
                 val now = System.currentTimeMillis()
                 if (snap.status == EngineStatus.PLAYING && now - lastPersistMs > 5_000L) {
                     lastPersistMs = now
@@ -179,12 +184,14 @@ class SoftifyPlaybackController(
     }
 
     fun startRadio(seed: Track) {
-        scope.launch {
-            queueManager.playSingle(spotifyArtwork?.applyCached(seed) ?: seed)
-            syncQueue()
-            loadCurrent()
-            val recs = fetchAutoplayTracks(seed)
-            if (recs.isNotEmpty()) {
+        radioJob?.cancel()
+        val cached = spotifyArtwork?.applyCached(seed) ?: seed
+        queueManager.playSingle(cached)
+        syncQueue()
+        loadCurrent()
+        radioJob = scope.launch {
+            val recs = fetchAutoplayTracks(cached)
+            if (recs.isNotEmpty() && queueManager.currentTrack?.id == cached.id) {
                 queueManager.appendRecommendations(recs)
                 syncQueue()
                 prefetchNext()
@@ -369,9 +376,13 @@ class SoftifyPlaybackController(
             seekTo(0L)
             return
         }
-        queueManager.advancePrevious()
-        syncQueue()
-        loadCurrent()
+        scope.launch {
+            advanceMutex.withLock {
+                queueManager.advancePrevious()
+                syncQueue()
+                loadCurrent()
+            }
+        }
     }
 
     private fun onNaturalTrackAdvance() {
@@ -450,7 +461,7 @@ class SoftifyPlaybackController(
         persistSession()
         playJob = scope.launch {
             val stream = resolver.resolve(track)
-            if (gen != activePlayGen) return@launch
+            if (gen != activePlayGen || userPaused) return@launch
             if (stream == null) {
                 hasLoadedCurrentStream = false
                 if (_state.value.autoPlayEnabled && consecutiveStreamSkips < MAX_CONSECUTIVE_STREAM_SKIPS) {
@@ -458,14 +469,19 @@ class SoftifyPlaybackController(
                     onNaturalTrackAdvance()
                 } else {
                     consecutiveStreamSkips = 0
-                    _state.value = _state.value.copy(isBuffering = false, error = "Stream unavailable")
+                    _state.update { it.copy(isBuffering = false, error = "Stream unavailable") }
                 }
                 return@launch
             }
             consecutiveStreamSkips = 0
-            _state.value = _state.value.copy(activeStream = stream)
+            _state.update { it.copy(activeStream = stream) }
             val loaded = engine.loadAndPlay(stream, track.durationMs)
-            if (loaded && resumePosMs > 1_000L) {
+            if (!loaded) {
+                hasLoadedCurrentStream = false
+                _state.update { it.copy(isBuffering = false, isPlaying = false, error = "Audio engine unavailable") }
+                return@launch
+            }
+            if (resumePosMs > 1_000L) {
                 engine.seek(resumePosMs)
             }
             db.recordHistory(track)
@@ -514,7 +530,13 @@ class SoftifyPlaybackController(
     }
 
     private fun prefetchNext() {
-        val next = queueManager.peekNext() ?: return
+        val next = queueManager.peekNext() ?: run {
+            prefetchJob?.cancel()
+            prefetchedTrackId = null
+            prefetchedStream = null
+            engine.clearNext()
+            return
+        }
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             val stream = resolver.resolve(next)
@@ -562,10 +584,12 @@ class SoftifyPlaybackController(
         val art = spotifyArtwork ?: return
         scope.launch {
             val spUrl = art.resolveCoverUrl(track) ?: return@launch
-            val cur = _state.value
-            val updatedQueue = cur.queue.map { if (it.id == track.id) it.copy(coverUrl = spUrl) else it }
-            val updatedCurrent = if (cur.currentTrack?.id == track.id) cur.currentTrack.copy(coverUrl = spUrl) else cur.currentTrack
-            _state.value = cur.copy(currentTrack = updatedCurrent, queue = updatedQueue)
+            queueManager.updateCover(track.id, spUrl)
+            _state.update { cur ->
+                val updatedQueue = cur.queue.map { if (it.id == track.id) it.copy(coverUrl = spUrl) else it }
+                val updatedCurrent = if (cur.currentTrack?.id == track.id) cur.currentTrack.copy(coverUrl = spUrl) else cur.currentTrack
+                cur.copy(currentTrack = updatedCurrent, queue = updatedQueue)
+            }
         }
     }
 
@@ -601,9 +625,13 @@ class SoftifyPlaybackController(
     private fun persistSession() {
         val q = queueManager.queue
         if (q.isEmpty()) return
+        val maxWindow = 100
+        val idx = queueManager.currentIndex.coerceIn(0, q.lastIndex)
+        val start = if (q.size <= maxWindow) 0 else (idx - maxWindow / 2).coerceIn(0, q.size - maxWindow)
+        val windowed = q.subList(start, (start + maxWindow).coerceAtMost(q.size))
         val snap = SessionSnapshot(
-            queue = q.take(100),
-            currentIndex = queueManager.currentIndex.coerceIn(0, (q.size.coerceAtMost(100) - 1)),
+            queue = windowed,
+            currentIndex = (idx - start).coerceIn(0, windowed.lastIndex),
             positionMs = _state.value.positionMs.coerceAtLeast(0L),
         )
         runCatching { db.setSetting(KEY_SESSION, SessionSnapshot.encode(snap)) }
@@ -611,8 +639,10 @@ class SoftifyPlaybackController(
 
     fun close() {
         persistSession()
+        radioJob?.cancel()
         playJob?.cancel()
         prefetchJob?.cancel()
+        scope.cancel()
         engine.close()
         db.close()
     }

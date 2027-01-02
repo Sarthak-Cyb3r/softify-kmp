@@ -40,13 +40,29 @@ impl HybridRangeFetcher {
     }
 
     fn local_path(url: &str) -> Option<String> {
-        if let Some(rest) = url.strip_prefix("file://") {
-            Some(rest.replace("%20", " "))
+        let raw = if let Some(rest) = url.strip_prefix("file://localhost/") {
+            format!("/{rest}")
+        } else if let Some(rest) = url.strip_prefix("file://") {
+            rest.to_owned()
         } else if url.starts_with('/') {
-            Some(url.to_owned())
+            url.to_owned()
         } else {
-            None
+            return None;
+        };
+        let decoded = raw.replace("%20", " ");
+        if decoded.contains('\0') {
+            return None;
         }
+        let canon = std::fs::canonicalize(&decoded).ok()?;
+        let s = canon.to_string_lossy();
+        if s.starts_with("/proc/") || s.starts_with("/sys/") || s.starts_with("/dev/") {
+            return None;
+        }
+        let meta = std::fs::metadata(&canon).ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        Some(canon.into_os_string().into_string().ok()?)
     }
 }
 
@@ -74,7 +90,9 @@ impl RangeFetcher for HybridRangeFetcher {
             let mut file = File::open(&path).map_err(|e| FetchError::Fatal(e.to_string()))?;
             file.seek(SeekFrom::Start(start))
                 .map_err(|e| FetchError::Fatal(e.to_string()))?;
-            let count = end_inclusive.saturating_sub(start).saturating_add(1) as usize;
+            let raw_count = end_inclusive.saturating_sub(start).saturating_add(1);
+            const MAX_LOCAL_CHUNK_BYTES: u64 = 16 * 1024 * 1024;
+            let count = raw_count.min(MAX_LOCAL_CHUNK_BYTES) as usize;
             let mut buf = vec![0u8; count];
             let mut filled = 0usize;
             while filled < count {
@@ -201,7 +219,9 @@ pub extern "C" fn Java_com_softify_softify_MainActivity_initRustAudio(
     _class: jni::objects::JObject,
     context: jni::objects::JObject,
 ) {
-    init_android_ndk_context(env, context);
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        init_android_ndk_context(env, context);
+    }));
 }
 
 #[cfg(target_os = "android")]
@@ -211,7 +231,9 @@ pub extern "C" fn Java_com_softify_android_MainActivity_initRustAudio(
     _class: jni::objects::JObject,
     context: jni::objects::JObject,
 ) {
-    init_android_ndk_context(env, context);
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        init_android_ndk_context(env, context);
+    }));
 }
 
 // ============================================================================
@@ -523,7 +545,7 @@ pub extern "C" fn sfy_audio_set_eq_bands(
     preamp_db: f32,
 ) -> c_int {
     guard_int(|| {
-        if handle.is_null() || (len > 0 && gains_ptr.is_null()) {
+        if handle.is_null() || (len > 0 && (gains_ptr.is_null() || !gains_ptr.is_aligned() || len > 1024)) {
             return -1;
         }
         let gains = if len == 0 {
@@ -852,7 +874,7 @@ pub extern "C" fn sfy_core_set_eq_bands(
     preamp_db: f32,
 ) -> c_int {
     guard_int(|| {
-        if handle.is_null() || (len > 0 && gains_ptr.is_null()) {
+        if handle.is_null() || (len > 0 && (gains_ptr.is_null() || !gains_ptr.is_aligned() || len > 1024)) {
             return -1;
         }
         let gains = if len == 0 {
@@ -954,4 +976,26 @@ pub extern "C" fn sfy_core_set_quality_mode(
         h.app.set_quality_preference(pref);
         0
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hybrid_range_fetcher_blocks_pseudo_fs_and_null_bytes() {
+        assert!(HybridRangeFetcher::local_path("/proc/self/environ").is_none());
+        assert!(HybridRangeFetcher::local_path("/dev/zero").is_none());
+        assert!(HybridRangeFetcher::local_path("file:///etc/passwd\0.mp3").is_none());
+    }
+
+    #[test]
+    fn eq_bands_rejects_unaligned_and_oversized_slices() {
+        let mut buf = [0u8; 32];
+        let unaligned = unsafe { buf.as_mut_ptr().add(1) as *const f32 };
+        let fake_handle = std::ptr::null::<SfyAudioHandle>();
+        assert_eq!(sfy_audio_set_eq_bands(fake_handle, unaligned, 4, 0.0), -1);
+        assert_eq!(sfy_core_set_eq_bands(std::ptr::null(), unaligned, 4, 0.0), -1);
+        assert_eq!(sfy_audio_set_eq_bands(fake_handle, buf.as_ptr() as *const f32, 2048, 0.0), -1);
+    }
 }

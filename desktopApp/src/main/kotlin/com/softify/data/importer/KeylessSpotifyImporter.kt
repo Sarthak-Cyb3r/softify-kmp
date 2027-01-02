@@ -9,6 +9,9 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import java.net.URI
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -43,8 +46,9 @@ data class ImportedSpotifyCollection(
 class KeylessSpotifyImporter(
     private val http: HttpClient,
 ) {
-    private var sessionToken: String? = null
-    private var sessionExpiresAtMs: Long = 0L
+    private val tokenMutex = Mutex()
+    @Volatile private var sessionToken: String? = null
+    @Volatile private var sessionExpiresAtMs: Long = 0L
 
     suspend fun importFromUrl(
         urlOrId: String,
@@ -53,10 +57,13 @@ class KeylessSpotifyImporter(
         var clean = urlOrId.trim()
         require(clean.isNotEmpty()) { "Paste a Spotify playlist, album, or track link." }
 
-        if (clean.contains("spotify.link")) {
+        if (isSpotifyShortLink(clean)) {
             runCatching {
                 val resp = http.get(clean) { header("User-Agent", USER_AGENT) }
-                clean = resp.call.request.url.toString()
+                val finalUrl = resp.call.request.url.toString()
+                if (isAllowedSpotifyHost(finalUrl)) {
+                    clean = finalUrl
+                }
             }
         }
 
@@ -185,12 +192,12 @@ class KeylessSpotifyImporter(
         return out
     }
 
-    private suspend fun getBestToken(): String? {
+    private suspend fun getBestToken(): String? = tokenMutex.withLock {
         val now = System.currentTimeMillis()
         if (sessionToken != null && now < sessionExpiresAtMs - 30_000L) {
-            return sessionToken
+            return@withLock sessionToken
         }
-        return fetchEmbedToken() ?: sessionToken
+        fetchEmbedToken() ?: sessionToken
     }
 
     private suspend fun fetchEmbedToken(): String? = runCatching {
@@ -228,6 +235,22 @@ class KeylessSpotifyImporter(
             val rawCount: Int,
             val totalCount: Int?,
         )
+
+        internal fun isSpotifyShortLink(raw: String): Boolean = runCatching {
+            val uri = URI(raw.trim())
+            val host = uri.host?.lowercase() ?: return false
+            uri.scheme?.equals("https", ignoreCase = true) == true &&
+                host == "spotify.link" &&
+                uri.userInfo == null
+        }.getOrDefault(false)
+
+        private fun isAllowedSpotifyHost(raw: String): Boolean = runCatching {
+            val uri = URI(raw.trim())
+            val host = uri.host?.lowercase() ?: return false
+            uri.scheme?.equals("https", ignoreCase = true) == true &&
+                (host == "open.spotify.com" || host == "spotify.link") &&
+                uri.userInfo == null
+        }.getOrDefault(false)
 
         fun parseSpotifyEntity(input: String): SpotifyEntityRef? {
             val clean = input.trim()

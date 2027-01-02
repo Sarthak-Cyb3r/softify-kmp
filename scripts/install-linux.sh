@@ -11,10 +11,23 @@ if [ ! -f "$SRC/softify-kmp" ]; then
   exit 1
 fi
 
-rm -rf "$DEST"
-mkdir -p "$DEST" "$BIN_DIR" "$APP_DIR"
-cp -r "$SRC"/* "$DEST"/
-chmod +x "$DEST/softify-kmp"
+mkdir -p "$(dirname "$DEST")" "$BIN_DIR" "$APP_DIR"
+STAGE="${DEST}.tmp.$$"
+BACKUP="${DEST}.bak.$$"
+rm -rf "$STAGE" "$BACKUP"
+mkdir -p "$STAGE"
+cp -r "$SRC"/* "$STAGE"/
+chmod +x "$STAGE/softify-kmp"
+if [ -e "$DEST" ]; then
+  mv "$DEST" "$BACKUP"
+fi
+if mv "$STAGE" "$DEST"; then
+  rm -rf "$BACKUP"
+else
+  if [ -e "$BACKUP" ]; then mv "$BACKUP" "$DEST"; fi
+  rm -rf "$STAGE"
+  exit 1
+fi
 ln -sf "$DEST/softify-kmp" "$BIN_DIR/softify-kmp"
 
 cat > "$APP_DIR/softify-kmp.desktop" <<EOF

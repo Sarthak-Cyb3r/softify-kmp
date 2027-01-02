@@ -359,8 +359,13 @@ fun AudioLabScreen(
                         onServerInputChange = { serverInput = it },
                         onConfigChange = onConfigChange,
                         onAddServer = {
-                            if (serverInput.startsWith("http")) {
-                                onAddServer(serverInput)
+                            val cleanUrl = serverInput.trim()
+                            val valid = runCatching {
+                                val u = java.net.URI(cleanUrl)
+                                (u.scheme == "https" || u.scheme == "http") && !u.host.isNullOrBlank()
+                            }.getOrDefault(false)
+                            if (valid) {
+                                onAddServer(cleanUrl)
                                 serverInput = ""
                             }
                         },
@@ -368,8 +373,10 @@ fun AudioLabScreen(
                         onProbeServer = onProbeServer?.let { prober ->
                             { url ->
                                 scope.launch {
-                                    val res = prober(url)
-                                    probeResults = probeResults + (url to res)
+                                    val res = runCatching { prober(url) }.getOrNull()
+                                    if (res != null) {
+                                        probeResults = probeResults + (url to res)
+                                    }
                                 }
                             }
                         },

@@ -21,11 +21,17 @@ class SoftifyDatabase(
     init {
         dbFile.parentFile?.mkdirs()
         conn = DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}")
-        migrate()
+        try {
+            migrate()
+        } catch (t: Throwable) {
+            runCatching { conn.close() }
+            throw t
+        }
     }
 
     private fun migrate() {
         conn.createStatement().use { st ->
+            st.execute("PRAGMA busy_timeout=5000;")
             st.execute("PRAGMA journal_mode=WAL;")
             st.execute(
                 """
@@ -179,7 +185,7 @@ class SoftifyDatabase(
     @Synchronized
     fun recordHistory(track: Track) {
         conn.createStatement().use { st ->
-            st.executeQuery("SELECT track_id FROM history ORDER BY played_at DESC LIMIT 1").use { rs ->
+            st.executeQuery("SELECT track_id FROM history ORDER BY id DESC LIMIT 1").use { rs ->
                 if (rs.next() && rs.getString(1) == track.id) return
             }
         }
@@ -279,6 +285,7 @@ class SoftifyDatabase(
         return out
     }
 
+    @Synchronized
     fun addMonochromeServer(url: String, label: String = url) {
         conn.prepareStatement("INSERT OR REPLACE INTO monochrome_servers(url, label) VALUES(?, ?)").use { ps ->
             ps.setString(1, url.trim().trimEnd('/'))
@@ -287,6 +294,7 @@ class SoftifyDatabase(
         }
     }
 
+    @Synchronized
     fun removeMonochromeServer(url: String) {
         conn.prepareStatement("DELETE FROM monochrome_servers WHERE url = ?").use { ps ->
             ps.setString(1, url.trim().trimEnd('/'))
@@ -306,17 +314,20 @@ class SoftifyDatabase(
 
     @Synchronized
     fun saveSpotifyArtwork(cacheKey: String, coverUrl: String) {
+        val clean = coverUrl.trim()
+        if (clean.isEmpty()) return
         conn.prepareStatement(
             "INSERT INTO spotify_artwork_cache(cache_key, cover_url, updated_at) VALUES(?, ?, ?) " +
                 "ON CONFLICT(cache_key) DO UPDATE SET cover_url=excluded.cover_url, updated_at=excluded.updated_at",
         ).use { ps ->
             ps.setString(1, cacheKey)
-            ps.setString(2, coverUrl)
+            ps.setString(2, clean)
             ps.setLong(3, System.currentTimeMillis())
             ps.executeUpdate()
         }
     }
 
+    @Synchronized
     fun close() {
         runCatching { conn.close() }
     }

@@ -109,8 +109,10 @@ fun DesktopPlayerBar(
         else -> null
     }
     var lastNonZeroVolume by remember { mutableFloatStateOf(0.8f) }
-    if (state.volume > 0.02f) {
-        lastNonZeroVolume = state.volume
+    androidx.compose.runtime.LaunchedEffect(state.volume) {
+        if (state.volume > 0.02f) {
+            lastNonZeroVolume = state.volume
+        }
     }
 
     Box(
@@ -150,10 +152,11 @@ fun DesktopPlayerBar(
                         .background(tokens.card),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!track?.coverUrl.isNullOrBlank()) {
+                    val coverUrl = track?.coverUrl?.takeIf { it.isNotBlank() }
+                    if (coverUrl != null) {
                         AsyncImage(
-                            model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track!!.coverUrl!!),
-                            contentDescription = track.title,
+                            model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(coverUrl),
+                            contentDescription = track?.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(48.dp),
                         )

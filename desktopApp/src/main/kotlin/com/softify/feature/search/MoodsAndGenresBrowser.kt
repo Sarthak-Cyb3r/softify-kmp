@@ -77,8 +77,20 @@ fun MoodsAndGenresBrowser(
     LaunchedEffect(selectedCategory) {
         val cat = selectedCategory ?: return@LaunchedEffect
         loadingShelves = true
-        shelves = onFetchShelves(cat)
-        loadingShelves = false
+        try {
+            shelves = runCatching { onFetchShelves(cat) }.getOrDefault(emptyList())
+        } finally {
+            loadingShelves = false
+        }
+    }
+    LaunchedEffect(selectedPlaylist?.browseId) {
+        val card = selectedPlaylist ?: return@LaunchedEffect
+        loadingTracks = true
+        try {
+            playlistTracks = runCatching { onFetchPlaylistTracks(card.browseId) }.getOrDefault(emptyList())
+        } finally {
+            loadingTracks = false
+        }
     }
 
     Column(
@@ -178,12 +190,8 @@ fun MoodsAndGenresBrowser(
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(MoodCardBg)
                                         .clickable {
+                                            playlistTracks = emptyList()
                                             selectedPlaylist = card
-                                            loadingTracks = true
-                                            scope.launch {
-                                                playlistTracks = onFetchPlaylistTracks(card.browseId)
-                                                loadingTracks = false
-                                            }
                                         }
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -51,7 +51,7 @@ fun PlaylistDetailScreen(
     onRemoveTrack: (String) -> Unit,
 ) {
     val tokens = SoftifyTokens.current
-    var filter by remember { mutableStateOf("") }
+    var filter by remember(playlist.id) { mutableStateOf("") }
     val shown = if (filter.isBlank()) {
         tracks
     } else {

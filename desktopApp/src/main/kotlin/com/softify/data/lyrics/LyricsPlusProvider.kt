@@ -13,7 +13,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 class LyricsPlusProvider(private val http: HttpClient) {
     suspend fun fetch(track: Track): SyncedLyrics? = runCatching {

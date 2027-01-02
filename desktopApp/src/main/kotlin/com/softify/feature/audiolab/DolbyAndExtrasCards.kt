@@ -70,28 +70,34 @@ fun ThreeDSimsCubeCanvas(
     widthPct: Int,
     modifier: Modifier = Modifier.fillMaxWidth().height(148.dp),
 ) {
-    val transition = rememberInfiniteTransition(label = "three_d_sims_cube")
-    val animYaw by transition.animateFloat(
-        initialValue = -0.14f,
-        targetValue = 0.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "cube_yaw",
-    )
-    val animPulse by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "cube_pulse",
-    )
-
-    val yaw = if (enabled) animYaw else -0.08f
-    val pulse = if (enabled) animPulse else 0f
+    val yaw: Float
+    val pulse: Float
+    if (enabled) {
+        val transition = rememberInfiniteTransition(label = "three_d_sims_cube")
+        val animYaw by transition.animateFloat(
+            initialValue = -0.14f,
+            targetValue = 0.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "cube_yaw",
+        )
+        val animPulse by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "cube_pulse",
+        )
+        yaw = animYaw
+        pulse = animPulse
+    } else {
+        yaw = -0.08f
+        pulse = 0f
+    }
 
     Canvas(
         modifier = modifier

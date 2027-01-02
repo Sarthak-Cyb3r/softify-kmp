@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 /**
  * Strictly matched JioSaavn studio lyrics (Rust matcher >= 0.68 prevents Prince/Veer-Zaara collisions).

@@ -55,13 +55,13 @@ class SpotifyArtworkResolver(
     private val lookupSemaphore = Semaphore(6)
 
     private val embedTokenMutex = Mutex()
-    private var embedToken: String? = null
-    private var embedTokenExpiresAtMs: Long = 0L
+    @Volatile private var embedToken: String? = null
+    @Volatile private var embedTokenExpiresAtMs: Long = 0L
 
     private val apiTokenMutex = Mutex()
-    private var apiToken: String? = null
-    private var apiTokenExpiresAtMs: Long = 0L
-    private var apiTokenCredFingerprint: String = ""
+    @Volatile private var apiToken: String? = null
+    @Volatile private var apiTokenExpiresAtMs: Long = 0L
+    @Volatile private var apiTokenCredFingerprint: String = ""
 
     fun hasCredentials(): Boolean =
         clientIdProvider().trim().isNotEmpty() && clientSecretProvider().trim().isNotEmpty()
@@ -133,8 +133,12 @@ class SpotifyArtworkResolver(
         }
 
         val found = lookupSemaphore.withPermit {
-            // Double-check cache after acquiring semaphore
+            // Double-check cache and miss cache after acquiring semaphore
             memCache[key]?.let { return@withPermit it }
+            val recheckMiss = missCache[key]
+            if (recheckMiss != null && System.currentTimeMillis() - recheckMiss < MISS_TTL_MS) {
+                return@withPermit null
+            }
             searchPathfinderCover(track) ?: if (hasCredentials()) {
                 getClientCredentialsToken()?.let { token -> searchWebApiCover(token, track) }
             } else {

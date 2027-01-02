@@ -149,11 +149,11 @@ pub struct ArtistEntry {
 
 pub fn decode_html_entities(s: &str) -> String {
     s.replace("&quot;", "\"")
-        .replace("&amp;", "&")
         .replace("&#039;", "'")
         .replace("&apos;", "'")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 pub fn upgrade_artwork(url: Option<&str>) -> Option<String> {

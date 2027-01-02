@@ -22,6 +22,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -220,6 +223,7 @@ fun main() = application {
 
     Window(
         onCloseRequest = {
+            sleepTimer.close()
             controller.close()
             playlistDao.close()
             http.close()
@@ -230,6 +234,10 @@ fun main() = application {
         onKeyEvent = { ev ->
             if (ev.type == KeyEventType.KeyDown) {
                 when (ev.key) {
+                    Key.F1 -> {
+                        showShortcuts = true
+                        true
+                    }
                     Key.Spacebar -> {
                         controller.togglePlayPause()
                         true
@@ -264,6 +272,10 @@ fun main() = application {
         val spotifyOnlyArtwork = true
         var selectedMood by remember { mutableStateOf("All") }
         var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var searchToken by remember { mutableStateOf(0) }
+        var searchJob by remember { mutableStateOf<Job?>(null) }
+        var suggestJob by remember { mutableStateOf<Job?>(null) }
+        var detailJob by remember { mutableStateOf<Job?>(null) }
         var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
         var recentQueries by remember {
             mutableStateOf(SearchHistoryStore.decode(db.getSetting(SearchHistoryStore.SETTINGS_KEY)))
@@ -276,10 +288,13 @@ fun main() = application {
         var history by remember { mutableStateOf(db.listHistory()) }
         var playlists by remember { mutableStateOf(playlistDao.listPlaylists()) }
         var openPlaylist by remember { mutableStateOf<Playlist?>(null) }
+        var openPlaylistTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var playlistReloadToken by remember { mutableStateOf(0) }
         var openArtist by remember { mutableStateOf<String?>(null) }
         var artistTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
         var openAlbum by remember { mutableStateOf<Pair<String, String>?>(null) }
         var albumTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var telemetry by remember { mutableStateOf<com.softify.core.native.EngineTelemetry?>(null) }
         var showCarMode by remember { mutableStateOf(false) }
         var showScreensaver by remember { mutableStateOf(false) }
         var showWrapped by remember { mutableStateOf(false) }
@@ -323,11 +338,25 @@ fun main() = application {
                 homeRecommendations = updated
             }
         }
-        LaunchedEffect(searchResults, spotifyOnlyArtwork) {
-            if (searchResults.isNotEmpty() &&
-                searchResults.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(it.coverUrl) }
+        LaunchedEffect(dest, state.positionMs / 2000L) {
+            if (dest == AppDestination.AUDIO_LAB) {
+                telemetry = withContext(Dispatchers.IO) { engine.readTelemetry() }
+            }
+        }
+        LaunchedEffect(openPlaylist?.id, playlistReloadToken) {
+            val pid = openPlaylist?.id
+            openPlaylistTracks = if (pid == null) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) { playlistDao.listTracks(pid) }
+            }
+        }
+        LaunchedEffect(searchToken) {
+            val snapshot = searchResults
+            if (snapshot.isNotEmpty() &&
+                snapshot.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(it.coverUrl) }
             ) {
-                spotifyArtwork.enrichTracksProgressive(searchResults, maxLookups = 18) { updated ->
+                spotifyArtwork.enrichTracksProgressive(snapshot, maxLookups = 18) { updated ->
                     searchResults = updated
                 }
             }
@@ -487,12 +516,14 @@ fun main() = application {
                     onOpenArtist = { artist ->
                         showFullPlayer = false
                         openArtist = artist
-                        scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                        detailJob?.cancel()
+                        detailJob = scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
                     },
                     onOpenAlbum = { album, artist ->
                         showFullPlayer = false
                         openAlbum = album to artist
-                        scope.launch { albumTracks = ytMusic.search("$album $artist", limit = 20) }
+                        detailJob?.cancel()
+                        detailJob = scope.launch { albumTracks = ytMusic.search("$album $artist", limit = 20) }
                     },
                     onQueueJumpTo = controller::jumpToQueueIndex,
                     onQueueReorder = controller::reorderQueue,
@@ -543,26 +574,27 @@ fun main() = application {
                                     (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 40 }) togetherWith fadeOut(tween(120))
                                 },
                                 modifier = Modifier.fillMaxSize(),
-                            ) { _ ->
+                            ) { key ->
                             when {
-                                activePlaylist != null -> PlaylistDetailScreen(
+                                key.startsWith("pl_") && activePlaylist != null -> PlaylistDetailScreen(
                                     playlist = activePlaylist,
-                                    tracks = playlistDao.listTracks(activePlaylist.id),
+                                    tracks = openPlaylistTracks,
                                     onBack = { openPlaylist = null },
                                     onPlayAll = controller::playQueue,
                                     onRemoveTrack = { trackId ->
                                         playlistDao.removeTrack(activePlaylist.id, trackId)
                                         playlists = playlistDao.listPlaylists()
                                         openPlaylist = playlists.find { it.id == activePlaylist.id }
+                                        playlistReloadToken += 1
                                     },
                                 )
-                                activeArtist != null -> ArtistDetailScreen(
+                                key.startsWith("ar_") && activeArtist != null -> ArtistDetailScreen(
                                     artistName = activeArtist,
                                     tracks = artistTracks,
                                     onBack = { openArtist = null },
                                     onPlayAll = controller::playQueue,
                                 )
-                                activeAlbum != null -> AlbumDetailScreen(
+                                key.startsWith("al_") && activeAlbum != null -> AlbumDetailScreen(
                                     albumTitle = activeAlbum.first,
                                     artistName = activeAlbum.second,
                                     tracks = albumTracks,
@@ -581,7 +613,8 @@ fun main() = application {
                                     onTrackMenu = { menuTrack = it },
                                     onOpenArtist = { artist ->
                                         openArtist = artist
-                                        scope.launch { artistTracks = searchEngine.search(artist, limit = 20).results }
+                                        detailJob?.cancel()
+                                        detailJob = scope.launch { artistTracks = searchEngine.search(artist, limit = 20).results }
                                     },
                                     recommendedTracks = homeRecommendations,
                                     isLoadingRecommendations = isLoadingRecs,
@@ -592,10 +625,11 @@ fun main() = application {
                                     suggestions = searchSuggestions,
                                     recentQueries = recentQueries,
                                     onQueryChange = { q ->
+                                        suggestJob?.cancel()
                                         if (q.length < 2) {
                                             searchSuggestions = emptyList()
                                         } else {
-                                            scope.launch { searchSuggestions = searchEngine.suggest(q, limit = 6) }
+                                            suggestJob = scope.launch { searchSuggestions = searchEngine.suggest(q, limit = 6) }
                                         }
                                     },
                                     onClearHistory = {
@@ -606,9 +640,11 @@ fun main() = application {
                                         val updatedHistory = SearchHistoryStore.record(recentQueries, q)
                                         recentQueries = updatedHistory
                                         db.setSetting(SearchHistoryStore.SETTINGS_KEY, SearchHistoryStore.encode(updatedHistory))
-                                        scope.launch {
+                                        searchJob?.cancel()
+                                        searchJob = scope.launch {
                                             isSearching = true
                                             searchResults = searchEngine.search(q, limit = 30).results
+                                            searchToken += 1
                                             isSearching = false
                                         }
                                     },
@@ -657,7 +693,7 @@ fun main() = application {
                                     },
                                     autoEqService = autoEq,
                                     onAuditionOriginalChange = controller::setAuditionOriginal,
-                                    telemetry = remember(state.positionMs / 2000L) { engine.readTelemetry() },
+                                    telemetry = telemetry,
                                     onProbeServer = { url -> MonochromeServerProbe.probe(http, url) },
                                 )
                                 dest == AppDestination.SETTINGS -> SettingsScreen(

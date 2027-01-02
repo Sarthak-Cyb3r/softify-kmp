@@ -3,8 +3,9 @@
 
 use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use symphonia::core::io::MediaSource;
 
@@ -197,7 +198,7 @@ pub struct RecoverableRangeSource {
     max_retries: usize,
     cache_start: u64,
     cache_buf: Vec<u8>,
-    ahead_queue: VecDeque<(u64, Mutex<Receiver<Result<Vec<u8>, FetchError>>>)>,
+    ahead_queue: VecDeque<(u64, Arc<AtomicBool>, Receiver<Result<Vec<u8>, FetchError>>)>,
     pub refresh_count: usize,
     pub retry_count: usize,
 }
@@ -232,24 +233,28 @@ impl RecoverableRangeSource {
     }
 
     fn clear_prefetch(&mut self) {
-        self.ahead_queue.clear();
+        for (_, cancel, _) in self.ahead_queue.drain(..) {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
 
     fn ensure_prefetch_from(&mut self, next_offset: u64) {
         let cs = self.chunk_size as u64;
         // Drop stale prefetches that are strictly before next_offset.
-        while let Some((s, _)) = self.ahead_queue.front() {
+        while let Some((s, _, _)) = self.ahead_queue.front() {
             if *s < next_offset {
-                self.ahead_queue.pop_front();
+                if let Some((_, cancel, _)) = self.ahead_queue.pop_front() {
+                    cancel.store(true, Ordering::Relaxed);
+                }
             } else {
                 break;
             }
         }
         // Only keep sequential upcoming chunks aligned to chunk_size boundaries from next_offset.
         let mut cursor = match self.ahead_queue.back() {
-            Some((last_start, _)) if *last_start >= next_offset => last_start + cs,
+            Some((last_start, _, _)) if *last_start >= next_offset => last_start + cs,
             _ => {
-                self.ahead_queue.clear();
+                self.clear_prefetch();
                 next_offset
             }
         };
@@ -266,10 +271,15 @@ impl RecoverableRangeSource {
             let fetcher = self.fetcher.clone();
             let url = self.url.clone();
             let headers = self.headers.clone();
+            let cancel = Arc::new(AtomicBool::new(false));
+            let cancel_t = cancel.clone();
             let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || {
                 let mut last_err = FetchError::Transient("prefetch aborted".into());
                 for attempt in 0..=3 {
+                    if cancel_t.load(Ordering::Relaxed) {
+                        return;
+                    }
                     let mut req_headers = headers.clone();
                     if attempt >= 1 {
                         req_headers.retain(|(k, _)| !k.eq_ignore_ascii_case("connection"));
@@ -293,12 +303,17 @@ impl RecoverableRangeSource {
                         }
                     }
                     if attempt < 3 {
-                        std::thread::sleep(Duration::from_millis(150 * (1 << attempt)));
+                        for _ in 0..((150u64 * (1 << attempt)) / 25) {
+                            if cancel_t.load(Ordering::Relaxed) {
+                                return;
+                            }
+                            std::thread::sleep(Duration::from_millis(25));
+                        }
                     }
                 }
                 let _ = tx.send(Err(last_err));
             });
-            self.ahead_queue.push_back((cursor, Mutex::new(rx)));
+            self.ahead_queue.push_back((cursor, cancel, rx));
             cursor += cs;
         }
     }
@@ -349,30 +364,30 @@ impl RecoverableRangeSource {
         }
 
         // Fast path: consume retrying background-prefetched chunk when crossing a boundary.
-        while let Some((ahead_start, rx)) = self.ahead_queue.pop_front() {
+        while let Some((ahead_start, cancel, rx)) = self.ahead_queue.pop_front() {
             if ahead_start < offset {
+                cancel.store(true, Ordering::Relaxed);
                 continue;
             }
             if ahead_start == offset {
-                if let Ok(guard) = rx.lock() {
-                    match guard.recv() {
-                        Ok(Ok(bytes)) if !bytes.is_empty() => {
-                            let n = bytes.len();
-                            self.cache_start = offset;
-                            self.cache_buf = bytes;
-                            self.ensure_prefetch_from(offset + n as u64);
-                            return Ok(n);
-                        }
-                        Ok(Err(FetchError::ExpiredOrForbidden(_))) => {
-                            // URL expired mid-stream: clear stale queue and refresh synchronously below.
-                            self.clear_prefetch();
-                            break;
-                        }
-                        _ => break,
+                match rx.recv() {
+                    Ok(Ok(bytes)) if !bytes.is_empty() => {
+                        let n = bytes.len();
+                        self.cache_start = offset;
+                        self.cache_buf = bytes;
+                        self.ensure_prefetch_from(offset + n as u64);
+                        return Ok(n);
                     }
+                    Ok(Err(FetchError::ExpiredOrForbidden(_))) => {
+                        // URL expired mid-stream: clear stale queue and refresh synchronously below.
+                        self.clear_prefetch();
+                        break;
+                    }
+                    _ => break,
                 }
             } else {
-                // Non-sequential seek: discard mismatched queue.
+                // Non-sequential seek: cancel and discard mismatched queue.
+                cancel.store(true, Ordering::Relaxed);
                 self.clear_prefetch();
                 break;
             }

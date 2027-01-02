@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
@@ -14,6 +16,7 @@ import java.util.concurrent.TimeUnit
  */
 class YtDlpDesktopResolver {
     suspend fun resolve(videoId: String): StreamInfo? = withContext(Dispatchers.IO) {
+        if (!isValidVideoId(videoId)) return@withContext null
         runCatching {
             val proc = ProcessBuilder(
                 "yt-dlp",
@@ -22,23 +25,47 @@ class YtDlpDesktopResolver {
                 "-f",
                 "bestaudio[ext=m4a]/bestaudio",
                 "https://www.youtube.com/watch?v=$videoId",
-            ).start()
+            ).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val outBuf = ByteArrayOutputStream()
+            val readerThread = Thread {
+                runCatching {
+                    proc.inputStream.use { input ->
+                        val chunk = ByteArray(8192)
+                        var total = 0
+                        while (total < MAX_OUTPUT_BYTES) {
+                            val n = input.read(chunk, 0, minOf(chunk.size, MAX_OUTPUT_BYTES - total))
+                            if (n <= 0) break
+                            outBuf.write(chunk, 0, n)
+                            total += n
+                        }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
             val finished = proc.waitFor(12, TimeUnit.SECONDS)
             if (!finished) {
                 proc.destroyForcibly()
+                readerThread.join(500)
                 return@withContext null
             }
+            readerThread.join(1_000)
             if (proc.exitValue() != 0) return@withContext null
-            val raw = proc.inputStream.bufferedReader().readText().trim()
+            val raw = outBuf.toString(Charsets.UTF_8.name()).trim()
             if (raw.isEmpty()) return@withContext null
             val obj = HttpClientFactory.json.parseToJsonElement(raw).jsonObject
-            val url = obj["url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("http") }
+            val url = obj["url"]?.jsonPrimitive?.content?.takeIf(::isSafeStreamUrl)
                 ?: return@withContext null
             val ext = obj["ext"]?.jsonPrimitive?.content?.lowercase().orEmpty()
             val isWebm = ext == "webm" || url.contains("mime=audio%2Fwebm") || url.contains(".webm")
             val headers = buildMap {
                 obj["http_headers"]?.jsonObject?.forEach { (k, v) ->
-                    v.jsonPrimitive.content.takeIf { it.isNotEmpty() }?.let { put(k, it) }
+                    val cleanKey = k.trim()
+                    val cleanVal = v.jsonPrimitive.content
+                    if (cleanKey.lowercase() in ALLOWED_HEADERS &&
+                        cleanVal.isNotEmpty() &&
+                        cleanVal.none { it == '\r' || it == '\n' }
+                    ) {
+                        put(cleanKey, cleanVal)
+                    }
                 }
             }
             StreamInfo(
@@ -50,5 +77,18 @@ class YtDlpDesktopResolver {
                 headers = headers,
             )
         }.getOrNull()
+    }
+
+    internal companion object {
+        private const val MAX_OUTPUT_BYTES = 1024 * 1024
+        private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+        private val ALLOWED_HEADERS = setOf("user-agent", "accept", "accept-language", "referer", "origin")
+
+        fun isValidVideoId(id: String): Boolean = VIDEO_ID_REGEX.matches(id)
+
+        fun isSafeStreamUrl(url: String): Boolean = runCatching {
+            val uri = URI(url.trim())
+            uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+        }.getOrDefault(false)
     }
 }

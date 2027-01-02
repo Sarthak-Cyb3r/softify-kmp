@@ -1039,6 +1039,7 @@ impl SoftifyApp {
             let _ = self.events_tx.send(st.clone());
         }
         *self.prequeued_next.lock().unwrap() = None;
+        self.engine.send(EngineCommand::ClearNext).await;
         self.persist_playback_snapshot();
         self.log("Cleared upcoming queue");
     }
@@ -1450,6 +1451,9 @@ impl SoftifyApp {
                 Ok(())
             }
             Err(e) => {
+                if self.play_generation.load(Ordering::SeqCst) != gen_id {
+                    return Err(format!("Superseded playback resolve for '{}'", track.title));
+                }
                 let err_msg = format!("Playback resolve failed for '{}': {e}", track.title);
                 self.log(err_msg.clone());
                 let mut st = self.state.lock().unwrap();

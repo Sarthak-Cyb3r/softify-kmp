@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,8 +51,12 @@ class RustAudioEngine(
     private val lib: SoftifyNativeLibrary? = SoftifyNativeLibrary.tryLoad(),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val handle: Pointer? = lib?.sfy_audio_init()
+    @Volatile
+    private var handle: Pointer? = lib?.sfy_audio_init()
+    @Volatile
+    private var closed: Boolean = false
     private var pollJob: Job? = null
     @Volatile
     private var lastLoadCommandMs: Long = 0L
@@ -60,16 +65,24 @@ class RustAudioEngine(
     val snapshot: StateFlow<EngineSnapshot> = _snapshot.asStateFlow()
 
     val isAvailable: Boolean
-        get() = lib != null && handle != null
+        get() = lib != null && handle != null && !closed
+
+    private inline fun <T> withHandle(block: (SoftifyNativeLibrary, Pointer) -> T): T? {
+        val l = lib ?: return null
+        return synchronized(lock) {
+            val h = if (closed) null else handle
+            if (h != null) block(l, h) else null
+        }
+    }
 
     fun loadAndPlay(stream: StreamInfo, durationMs: Long = 0L): Boolean {
-        val h = handle ?: return false
-        val l = lib ?: return false
         val hdrs = json.encodeToString(stream.headers)
-        val rc = l.sfy_audio_load_url(h, stream.url, hdrs, codecHint(stream), durationMs)
+        val rc = withHandle { l, h ->
+            l.sfy_audio_load_url(h, stream.url, hdrs, codecHint(stream), durationMs.coerceAtLeast(0L))
+        } ?: return false
         if (rc == 0) {
             lastLoadCommandMs = System.currentTimeMillis()
-            _snapshot.value = EngineSnapshot(status = EngineStatus.BUFFERING, durationMs = durationMs)
+            _snapshot.value = EngineSnapshot(status = EngineStatus.BUFFERING, durationMs = durationMs.coerceAtLeast(0L))
             startPolling()
             return true
         }
@@ -77,48 +90,51 @@ class RustAudioEngine(
     }
 
     fun queueNext(stream: StreamInfo, durationMs: Long = 0L): Boolean {
-        val h = handle ?: return false
-        val l = lib ?: return false
         val hdrs = json.encodeToString(stream.headers)
-        return l.sfy_audio_queue_next_url(h, stream.url, hdrs, codecHint(stream), durationMs) == 0
+        return withHandle { l, h ->
+            l.sfy_audio_queue_next_url(h, stream.url, hdrs, codecHint(stream), durationMs.coerceAtLeast(0L)) == 0
+        } ?: false
     }
 
     fun clearNext() {
-        val h = handle ?: return
-        lib?.sfy_audio_clear_next(h)
+        withHandle { l, h -> l.sfy_audio_clear_next(h) }
     }
 
     fun pause() {
-        val h = handle ?: return
-        lib?.sfy_audio_pause(h)
+        withHandle { l, h -> l.sfy_audio_pause(h) }
     }
 
     fun resume() {
-        val h = handle ?: return
-        lib?.sfy_audio_resume(h)
-        startPolling()
+        if (withHandle { l, h -> l.sfy_audio_resume(h); true } == true) {
+            startPolling()
+        }
     }
 
     fun stop() {
-        pollJob?.cancel()
-        val h = handle ?: return
-        lib?.sfy_audio_stop(h)
+        synchronized(lock) {
+            pollJob?.cancel()
+            pollJob = null
+            if (!closed) {
+                val h = handle
+                if (h != null) lib?.sfy_audio_stop(h)
+            }
+        }
         _snapshot.value = EngineSnapshot(status = EngineStatus.STOPPED)
     }
 
     fun seek(positionMs: Long) {
-        val h = handle ?: return
-        lib?.sfy_audio_seek(h, positionMs.coerceAtLeast(0L))
+        withHandle { l, h -> l.sfy_audio_seek(h, positionMs.coerceAtLeast(0L)) }
     }
 
     fun setVolume(volume: Float) {
-        val h = handle ?: return
-        lib?.sfy_audio_set_volume(h, volume.coerceIn(0f, 1f))
+        val safe = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0f
+        withHandle { l, h -> l.sfy_audio_set_volume(h, safe) }
     }
 
     fun applyAudioLab(cfg: AudioLabConfig) {
-        val h = handle ?: return
-        val l = lib ?: return
+        val safePreamp = if (cfg.preampDb.isFinite()) cfg.preampDb.coerceIn(-12f, 12f) else 0f
+        val safeSpeed = if (cfg.eightDSpeedHz.isFinite()) cfg.eightDSpeedHz.coerceIn(0.05f, 0.8f) else 0.12f
+        val safePitch = if (cfg.pitchSemitones.isFinite()) cfg.pitchSemitones.coerceIn(-12f, 12f) else 0f
         val effectiveEqEnabled = cfg.eqEnabled || cfg.dolbyAtmosEnabled
         val bands14 = mapEq10To14(
             bands10 = if (cfg.eqEnabled) cfg.eqBandsDb else List(10) { 0f },
@@ -130,53 +146,53 @@ class RustAudioEngine(
             cfg.spatialWidthPct.coerceIn(0, 100)
         }
         val effectiveWidening = cfg.widening3dEnabled || cfg.dolbyAtmosEnabled
-        l.sfy_audio_set_eq_enabled(h, effectiveEqEnabled)
-        l.sfy_audio_set_eq_bands(h, bands14, bands14.size.toLong(), cfg.preampDb)
         val effectiveReverbRoom = if (cfg.reverbRoomPct in 0..100) cfg.reverbRoomPct else cfg.reverbPreset.roomPct
         val effectiveReverbDamp = if (cfg.reverbDampPct in 0..100) cfg.reverbDampPct else cfg.reverbPreset.dampPct
-        l.sfy_audio_set_spatial_config(
-            h,
-            effectiveWidening,
-            effectiveWidthPct,
-            cfg.eightDEnabled,
-            cfg.eightDSpeedHz.coerceIn(0.05f, 0.8f),
-            cfg.eightDPreset.depthPct,
-            cfg.reverbEnabled,
-            cfg.reverbMixPct.coerceIn(0, 100),
-            effectiveReverbRoom,
-            effectiveReverbDamp,
-            cfg.monoEnabled,
-        )
-        l.sfy_audio_set_lab_config(
-            h,
-            cfg.bitPerfect,
-            cfg.preampDb,
-            cfg.loudnessContour || cfg.dolbyAtmosEnabled,
-            cfg.loudnessNorm,
-            cfg.crossfeedEnabled,
-            cfg.crossfeedPct,
-            cfg.pitchSemitones,
-        )
-        l.sfy_audio_set_vocal_separator(
-            h,
-            cfg.vocalMode,
-            cfg.vocalLevelPct,
-            cfg.instrumentalLevelPct,
-        )
-        l.sfy_audio_set_mix_config(h, cfg.gapless, cfg.crossfadeMs)
+        withHandle { l, h ->
+            l.sfy_audio_set_eq_enabled(h, effectiveEqEnabled)
+            l.sfy_audio_set_eq_bands(h, bands14, bands14.size.toLong(), safePreamp)
+            l.sfy_audio_set_spatial_config(
+                h,
+                effectiveWidening,
+                effectiveWidthPct,
+                cfg.eightDEnabled,
+                safeSpeed,
+                cfg.eightDPreset.depthPct.coerceIn(0, 100),
+                cfg.reverbEnabled,
+                cfg.reverbMixPct.coerceIn(0, 100),
+                effectiveReverbRoom.coerceIn(0, 100),
+                effectiveReverbDamp.coerceIn(0, 100),
+                cfg.monoEnabled,
+            )
+            l.sfy_audio_set_lab_config(
+                h,
+                cfg.bitPerfect,
+                safePreamp,
+                cfg.loudnessContour || cfg.dolbyAtmosEnabled,
+                cfg.loudnessNorm,
+                cfg.crossfeedEnabled,
+                cfg.crossfeedPct.coerceIn(0, 100),
+                safePitch,
+            )
+            l.sfy_audio_set_vocal_separator(
+                h,
+                cfg.vocalMode.coerceIn(0, 3),
+                cfg.vocalLevelPct.coerceIn(0, 200),
+                cfg.instrumentalLevelPct.coerceIn(0, 200),
+            )
+            l.sfy_audio_set_mix_config(h, cfg.gapless, cfg.crossfadeMs.coerceIn(0, 12_000))
+        }
     }
 
-    fun readTelemetry(): EngineTelemetry? {
-        val h = handle ?: return null
-        val l = lib ?: return null
-        val ptr = l.sfy_audio_get_telemetry_json(h) ?: return null
-        return try {
+    fun readTelemetry(): EngineTelemetry? = withHandle { l, h ->
+        val ptr = l.sfy_audio_get_telemetry_json(h) ?: return@withHandle null
+        try {
             val raw = ptr.getString(0)
             val obj = json.parseToJsonElement(raw).jsonObject
             EngineTelemetry(
-                bpm = obj["bpm"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f,
-                vocalPct = ((obj["vocal"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f) * 100f).toInt().coerceIn(0, 100),
-                beat = obj["beat"]?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f,
+                bpm = obj["bpm"]?.jsonPrimitive?.content?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f,
+                vocalPct = ((obj["vocal"]?.jsonPrimitive?.content?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f) * 100f).toInt().coerceIn(0, 100),
+                beat = obj["beat"]?.jsonPrimitive?.content?.toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f,
                 bitPerfect = obj["bit_perfect"]?.jsonPrimitive?.content == "true",
             )
         } catch (_: Throwable) {
@@ -203,33 +219,33 @@ class RustAudioEngine(
     }
 
     private fun startPolling() {
-        if (pollJob?.isActive == true) return
-        pollJob = scope.launch {
-            while (isActive) {
-                val snap = readSnapshot()
-                if (snap != null) {
-                    val sinceLoad = System.currentTimeMillis() - lastLoadCommandMs
-                    // Ignore stale STOPPED/ERROR snapshots immediately after async LoadAndPlay dispatch
-                    // before the Tokio worker updates the watch channel to Buffering/Playing.
-                    val isStaleAfterLoad =
-                        sinceLoad in 0..1_500L && (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR)
-                    if (!isStaleAfterLoad) {
-                        _snapshot.value = snap
-                        if (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR) {
-                            break
+        synchronized(lock) {
+            if (closed || pollJob?.isActive == true) return
+            pollJob = scope.launch {
+                while (isActive && !closed) {
+                    val snap = readSnapshot()
+                    if (snap != null) {
+                        val sinceLoad = System.currentTimeMillis() - lastLoadCommandMs
+                        // Ignore stale STOPPED/ERROR snapshots immediately after async LoadAndPlay dispatch
+                        // before the Tokio worker updates the watch channel to Buffering/Playing.
+                        val isStaleAfterLoad =
+                            sinceLoad in 0..1_500L && (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR)
+                        if (!isStaleAfterLoad) {
+                            _snapshot.value = snap
+                            if (snap.status == EngineStatus.STOPPED || snap.status == EngineStatus.ERROR) {
+                                break
+                            }
                         }
                     }
+                    delay(250L)
                 }
-                delay(250L)
             }
         }
     }
 
-    private fun readSnapshot(): EngineSnapshot? {
-        val h = handle ?: return null
-        val l = lib ?: return null
-        val ptr = l.sfy_audio_get_snapshot_json(h) ?: return null
-        return try {
+    private fun readSnapshot(): EngineSnapshot? = withHandle { l, h ->
+        val ptr = l.sfy_audio_get_snapshot_json(h) ?: return@withHandle null
+        try {
             val raw = ptr.getString(0)
             val obj = json.parseToJsonElement(raw).jsonObject
             val status = when (obj["status"]?.jsonPrimitive?.content) {
@@ -267,9 +283,19 @@ class RustAudioEngine(
     }
 
     fun close() {
-        pollJob?.cancel()
-        val h = handle ?: return
-        lib?.sfy_audio_free(h)
+        val h = synchronized(lock) {
+            if (closed) return
+            closed = true
+            pollJob?.cancel()
+            pollJob = null
+            val current = handle
+            handle = null
+            current
+        }
+        scope.cancel()
+        if (h != null) {
+            lib?.sfy_audio_free(h)
+        }
     }
 
     companion object {
@@ -285,7 +311,10 @@ class RustAudioEngine(
         )
 
         fun mapEq10To14(bands10: List<Float>, dolbyAtmos: Boolean = false): FloatArray {
-            val src = DoubleArray(10) { i -> bands10.getOrElse(i) { 0f }.toDouble().coerceIn(-12.0, 12.0) }
+            val src = DoubleArray(10) { i ->
+                val v = bands10.getOrElse(i) { 0f }
+                if (v.isFinite()) v.toDouble().coerceIn(-12.0, 12.0) else 0.0
+            }
             val logSrc = DoubleArray(10) { i -> kotlin.math.ln(EQ_10_FREQS[i]) }
             return FloatArray(14) { outIdx ->
                 val f = EQ_14_FREQS[outIdx]

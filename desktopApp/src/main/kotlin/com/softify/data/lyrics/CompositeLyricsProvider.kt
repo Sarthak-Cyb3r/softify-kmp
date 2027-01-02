@@ -21,7 +21,7 @@ class CompositeLyricsProvider(
 
     suspend fun getLyricsFromProvider(track: Track, providerName: String): SyncedLyrics? {
         val entry = namedProviders.entries.firstOrNull { it.key.equals(providerName, ignoreCase = true) }
-            ?: return getLyrics(track)
+            ?: return null
         val res = runCatching { withTimeoutOrNull(6_000L) { entry.value(track) } }.getOrNull() ?: return null
         return if (res.lines.isEmpty() && !res.plainLyrics.isNullOrBlank()) {
             synthesizePacedFallback(res, track.durationMs)
@@ -75,7 +75,7 @@ class CompositeLyricsProvider(
         }
         return lyrics.copy(
             lines = paced,
-            isSynced = true,
+            isSynced = false,
             providerName = "${lyrics.providerName} (Kinetic Paced)",
         )
     }

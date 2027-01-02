@@ -169,6 +169,7 @@ fun SpotifyImportSheet(
                         onValueChange = {
                             linkInput = it
                             errorText = null
+                            preview = null
                         },
                         label = { Text("Playlist or album link", fontSize = 12.sp) },
                         placeholder = { Text("https://open.spotify.com/playlist/...", fontSize = 12.sp) },
@@ -250,8 +251,9 @@ fun SpotifyImportSheet(
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    val label = if (totalCount != null && totalCount!! > 0) {
-                                        "$loadedCount / $totalCount"
+                                    val total = totalCount
+                                    val label = if (total != null && total > 0) {
+                                        "$loadedCount / $total"
                                     } else if (loadedCount > 0) {
                                         "$loadedCount tracks…"
                                     } else {

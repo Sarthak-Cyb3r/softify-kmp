@@ -1,5 +1,6 @@
 package com.softify.android
 
+import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -10,6 +11,11 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.softify.playback.SoftifyPlaybackController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Foreground Media3 MediaSessionService exposing Rust playback to Android lock-screen,
@@ -18,16 +24,28 @@ import com.softify.playback.SoftifyPlaybackController
 @UnstableApi
 class SoftifyMediaService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var serviceScope: CoroutineScope? = null
 
     override fun onCreate() {
         super.onCreate()
         val controller = SoftifyAndroidApp.controller ?: return
-        mediaSession = MediaSession.Builder(this, RustBridgePlayer(controller)).build()
+        val player = RustBridgePlayer(controller)
+        mediaSession = MediaSession.Builder(this, player).build()
+        val mainHandler = Handler(Looper.getMainLooper())
+        serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scope ->
+            scope.launch {
+                controller.state.collect {
+                    mainHandler.post { player.notifyStateChanged() }
+                }
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
+        serviceScope?.cancel()
+        serviceScope = null
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
@@ -36,6 +54,10 @@ class SoftifyMediaService : MediaSessionService() {
     private class RustBridgePlayer(
         private val controller: SoftifyPlaybackController,
     ) : SimpleBasePlayer(Looper.getMainLooper()) {
+        fun notifyStateChanged() {
+            invalidateState()
+        }
+
         override fun getState(): State {
             val s = controller.state.value
             val meta = MediaMetadata.Builder()

@@ -125,12 +125,13 @@ class CompositeSearchEngine(
                     baseScore > existing.score ||
                     (baseScore == existing.score && providerFidelity > existing.fidelity)
                 ) {
-                    val merged = if (existing != null && track.coverUrl.isNullOrBlank()) {
-                        track.copy(coverUrl = existing.track.coverUrl)
-                    } else if (existing != null && track.durationMs <= 0L && existing.track.durationMs > 0L) {
-                        track.copy(durationMs = existing.track.durationMs)
-                    } else {
+                    val merged = if (existing == null) {
                         track
+                    } else {
+                        track.copy(
+                            coverUrl = if (track.coverUrl.isNullOrBlank()) existing.track.coverUrl else track.coverUrl,
+                            durationMs = if (track.durationMs <= 0L && existing.track.durationMs > 0L) existing.track.durationMs else track.durationMs,
+                        )
                     }
                     deduped[key] = Scored(baseScore, providerFidelity, merged)
                 }

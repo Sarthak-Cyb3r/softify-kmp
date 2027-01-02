@@ -19,6 +19,7 @@ class QueueManager(private val random: Random = Random.Default) {
     val queue: List<Track> get() = _queue.toList()
     val currentTrack: Track? get() = _queue.getOrNull(currentIndex)
 
+    @Synchronized
     fun playSingle(track: Track) {
         _queue.clear()
         _queue.add(track)
@@ -27,6 +28,7 @@ class QueueManager(private val random: Random = Random.Default) {
         currentIndex = 0
     }
 
+    @Synchronized
     fun setQueue(tracks: List<Track>, startIndex: Int = 0) {
         _queue.clear()
         _queue.addAll(tracks)
@@ -35,6 +37,7 @@ class QueueManager(private val random: Random = Random.Default) {
         currentIndex = if (tracks.isEmpty()) -1 else startIndex.coerceIn(0, tracks.lastIndex)
     }
 
+    @Synchronized
     fun addToQueue(track: Track): Boolean {
         _queue.add(track)
         _unshuffled.add(track)
@@ -42,6 +45,7 @@ class QueueManager(private val random: Random = Random.Default) {
         return _queue.lastIndex == currentIndex + 1
     }
 
+    @Synchronized
     fun playNext(track: Track) {
         if (_queue.isEmpty() || currentIndex < 0) {
             playSingle(track)
@@ -52,6 +56,7 @@ class QueueManager(private val random: Random = Random.Default) {
         _unshuffled.add((_unshuffled.indexOfFirst { it.id == currentTrack?.id }.takeIf { it >= 0 }?.plus(1) ?: _unshuffled.size).coerceAtMost(_unshuffled.size), track)
     }
 
+    @Synchronized
     fun appendRecommendations(tracks: List<Track>): List<Track> {
         val existing = mutableSetOf<String>()
         for (t in _queue) {
@@ -75,6 +80,24 @@ class QueueManager(private val random: Random = Random.Default) {
         return fresh
     }
 
+    @Synchronized
+    fun updateCover(trackId: String, coverUrl: String): Boolean {
+        var changed = false
+        for (i in _queue.indices) {
+            if (_queue[i].id == trackId && _queue[i].coverUrl != coverUrl) {
+                _queue[i] = _queue[i].copy(coverUrl = coverUrl)
+                changed = true
+            }
+        }
+        for (i in _unshuffled.indices) {
+            if (_unshuffled[i].id == trackId && _unshuffled[i].coverUrl != coverUrl) {
+                _unshuffled[i] = _unshuffled[i].copy(coverUrl = coverUrl)
+            }
+        }
+        return changed
+    }
+
+    @Synchronized
     fun reorder(from: Int, to: Int) {
         if (from !in _queue.indices || to !in _queue.indices || from == to) return
         val item = _queue.removeAt(from)
@@ -87,6 +110,7 @@ class QueueManager(private val random: Random = Random.Default) {
         }
     }
 
+    @Synchronized
     fun removeAt(index: Int): Track? {
         if (index !in _queue.indices) return null
         val removed = _queue.removeAt(index)
@@ -98,17 +122,20 @@ class QueueManager(private val random: Random = Random.Default) {
         return removed
     }
 
+    @Synchronized
     fun jumpTo(index: Int): Track? {
         if (index !in _queue.indices) return null
         currentIndex = index
         return currentTrack
     }
 
+    @Synchronized
     fun clearUpcoming() {
         if (currentIndex < 0 || currentIndex >= _queue.lastIndex) return
         _queue.subList(currentIndex + 1, _queue.size).clear()
     }
 
+    @Synchronized
     fun shuffleUpcoming() {
         if (currentIndex < 0 || currentIndex >= _queue.lastIndex - 1) return
         val upcoming = _queue.subList(currentIndex + 1, _queue.size).toMutableList()
@@ -118,6 +145,7 @@ class QueueManager(private val random: Random = Random.Default) {
         }
     }
 
+    @Synchronized
     fun toggleShuffle(): Boolean {
         shuffleEnabled = !shuffleEnabled
         val cur = currentTrack ?: return shuffleEnabled
@@ -147,6 +175,7 @@ class QueueManager(private val random: Random = Random.Default) {
         return shuffleEnabled
     }
 
+    @Synchronized
     fun peekNext(): Track? {
         if (_queue.isEmpty() || currentIndex < 0) return null
         return when {
@@ -157,6 +186,7 @@ class QueueManager(private val random: Random = Random.Default) {
         }
     }
 
+    @Synchronized
     fun advanceNext(): Track? {
         if (_queue.isEmpty()) return null
         return when {
@@ -173,6 +203,7 @@ class QueueManager(private val random: Random = Random.Default) {
         }
     }
 
+    @Synchronized
     fun advancePrevious(): Track? {
         if (_queue.isEmpty()) return null
         return when {

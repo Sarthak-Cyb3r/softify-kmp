@@ -608,6 +608,9 @@ impl MusicProvider for YtMusicProvider {
         }
 
         for base in &self.config.piped_instances {
+            if !id.0.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+                break;
+            }
             let url = format!("{}/streams/{}", base.trim_end_matches('/'), id.0);
             if let Ok(resp) = self.client.get(&url).send().await {
                 if resp.status().is_success() {
@@ -623,6 +626,7 @@ impl MusicProvider for YtMusicProvider {
         #[cfg(not(target_os = "android"))]
         if let Ok(cands) = resolve_via_ytdlp(&id.0).await {
             if let Ok(mut cache) = self.stream_cache.lock() {
+                cache.retain(|_, (ts, _)| ts.elapsed().as_secs() < 15);
                 cache.insert(id.0.clone(), (std::time::Instant::now(), cands.clone()));
             }
             return Ok(cands);
@@ -651,6 +655,9 @@ impl MusicProvider for YtMusicProvider {
 
 #[cfg(not(target_os = "android"))]
 async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, ProviderError> {
+    if !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') || video_id.is_empty() {
+        return Err(ProviderError::Blocked);
+    }
     let vid = video_id.to_string();
     tokio::task::spawn_blocking(move || {
         let watch_url = format!("https://music.youtube.com/watch?v={vid}");
@@ -669,7 +676,8 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
         if !output.status.success() {
             return Err(ProviderError::Blocked);
         }
-        let line = String::from_utf8_lossy(&output.stdout);
+        let raw = String::from_utf8_lossy(&output.stdout);
+        let line = raw.lines().next().unwrap_or_default();
         let parts: Vec<&str> = line.trim().split('\t').collect();
         if parts.len() < 5 {
             return Err(ProviderError::Blocked);

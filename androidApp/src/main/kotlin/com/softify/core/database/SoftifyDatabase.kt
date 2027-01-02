@@ -84,6 +84,15 @@ class SoftifyDatabase(
             )
             """.trimIndent(),
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS spotify_artwork_cache (
+                cache_key TEXT PRIMARY KEY,
+                cover_url TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     fun getSetting(key: String): String? {
@@ -149,8 +158,9 @@ class SoftifyDatabase(
         return out
     }
 
+    @Synchronized
     fun recordHistory(track: Track) {
-        db.rawQuery("SELECT track_id FROM history ORDER BY played_at DESC LIMIT 1", null).use { c ->
+        db.rawQuery("SELECT track_id FROM history ORDER BY id DESC LIMIT 1", null).use { c ->
             if (c.moveToFirst() && c.getString(0) == track.id) return
         }
         val cv = ContentValues().apply {
@@ -235,6 +245,7 @@ class SoftifyDatabase(
         return out
     }
 
+    @Synchronized
     fun addMonochromeServer(url: String, label: String = url) {
         val cv = ContentValues().apply {
             put("url", url.trim().trimEnd('/'))
@@ -243,10 +254,31 @@ class SoftifyDatabase(
         db.insertWithOnConflict("monochrome_servers", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    @Synchronized
     fun removeMonochromeServer(url: String) {
         db.delete("monochrome_servers", "url = ?", arrayOf(url.trim().trimEnd('/')))
     }
 
+    @Synchronized
+    fun getSpotifyArtwork(cacheKey: String): String? {
+        db.rawQuery("SELECT cover_url FROM spotify_artwork_cache WHERE cache_key = ?", arrayOf(cacheKey)).use { c ->
+            return if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    @Synchronized
+    fun saveSpotifyArtwork(cacheKey: String, coverUrl: String) {
+        val clean = coverUrl.trim()
+        if (clean.isEmpty()) return
+        val cv = ContentValues().apply {
+            put("cache_key", cacheKey)
+            put("cover_url", clean)
+            put("updated_at", System.currentTimeMillis())
+        }
+        db.insertWithOnConflict("spotify_artwork_cache", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
     fun close() {
         runCatching { db.close() }
     }

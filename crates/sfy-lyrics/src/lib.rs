@@ -126,16 +126,21 @@ fn parse_lrc_timestamp(tag: &str) -> Option<u64> {
         let f_trim = f.trim();
         let frac = match f_trim.len() {
             0 => 0,
-            1 => f_trim.parse::<u64>().ok()? * 100,
-            2 => f_trim.parse::<u64>().ok()? * 10,
-            _ => f_trim[..3].parse::<u64>().ok()?,
+            1 => f_trim.parse::<u64>().ok()?.saturating_mul(100),
+            2 => f_trim.parse::<u64>().ok()?.saturating_mul(10),
+            _ => {
+                if !f_trim.bytes().take(3).all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                f_trim.get(..3)?.parse::<u64>().ok()?
+            }
         };
         (s, frac)
     } else {
         (sec_part, 0)
     };
     let secs: u64 = secs_str.trim().parse().ok()?;
-    Some(mins * 60_000 + secs * 1_000 + frac_ms)
+    Some(mins.saturating_mul(60_000).saturating_add(secs.saturating_mul(1_000)).saturating_add(frac_ms))
 }
 
 /// Parse TTML `<p begin="..." end="...">...</p>` blocks into timed `LyricLine`s.
@@ -223,11 +228,11 @@ fn strip_xml_tags(input: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&amp;", "&")
-        .replace("&apos;", "'")
+    out.replace("&apos;", "'")
         .replace("&quot;", "\"")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
+        .replace("&amp;", "&")
 }
 
 pub fn format_lrc(lines: &[LyricLine]) -> String {
@@ -276,7 +281,7 @@ pub struct LyricsCandidate {
 fn normalize_text(s: &str) -> String {
     s.to_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -1788,5 +1793,21 @@ mod tests {
                 "lyricsovh"
             ]
         );
+    }
+
+    #[test]
+    fn parse_lrc_timestamp_handles_non_ascii_without_panic() {
+        assert_eq!(parse_lrc_timestamp("00:10.éé"), None);
+        assert_eq!(parse_lrc_timestamp("01:02.345"), Some(62_345));
+    }
+
+    #[test]
+    fn strip_xml_tags_does_not_double_unescape_amp() {
+        assert_eq!(strip_xml_tags("<p>&amp;lt;test&amp;gt;</p>"), "&lt;test&gt;");
+    }
+
+    #[test]
+    fn normalize_text_preserves_non_latin_scripts() {
+        assert!(!normalize_text("केसरिया तेरा").is_empty());
     }
 }

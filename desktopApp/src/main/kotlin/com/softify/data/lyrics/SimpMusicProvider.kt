@@ -24,6 +24,7 @@ class SimpMusicProvider(
         val data = HttpClientFactory.json.parseToJsonElement(raw).jsonObject["data"]?.jsonArray
             ?: return@runCatching null
         val targetSec = track.durationMs / 1000.0
+        var plainCandidate: SyncedLyrics? = null
         for (item in data) {
             val obj = item.jsonObject
             val dur = obj["duration"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0
@@ -42,8 +43,8 @@ class SimpMusicProvider(
                         providerName = "SimpMusic",
                     )
                 }
-            } else if (!plain.isNullOrEmpty()) {
-                return@runCatching SyncedLyrics(
+            } else if (plainCandidate == null && !plain.isNullOrEmpty()) {
+                plainCandidate = SyncedLyrics(
                     trackId = track.id,
                     lines = emptyList(),
                     plainLyrics = plain,
@@ -52,6 +53,6 @@ class SimpMusicProvider(
                 )
             }
         }
-        null
+        plainCandidate
     }.getOrNull()
 }

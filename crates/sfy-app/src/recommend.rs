@@ -364,9 +364,10 @@ fn track_dedup_key(t: &TrackMeta) -> String {
 
 fn has_variant_token(title: &str) -> bool {
     let lower = normalize_text(title);
+    let padded = format!(" {lower} ");
     VARIANT_PENALTY_TOKENS
         .iter()
-        .any(|tok| lower.split_whitespace().any(|w| w == *tok) || lower.contains(tok))
+        .any(|tok| padded.contains(&format!(" {tok} ")))
 }
 
 #[cfg(test)]

@@ -49,6 +49,7 @@ class PlaylistDao(
         )
     }
 
+    @Synchronized
     fun createPlaylist(name: String): Playlist {
         val clean = name.trim().ifEmpty { "New Playlist" }
         val id = "pl_${UUID.randomUUID().toString().take(8)}"
@@ -61,15 +62,55 @@ class PlaylistDao(
         return Playlist(id = id, name = clean)
     }
 
+    @Synchronized
+    fun importPlaylist(name: String, coverUrl: String?, tracks: List<Track>): Playlist {
+        val clean = name.trim().ifEmpty { "Imported Playlist" }
+        val id = "pl_${UUID.randomUUID().toString().take(8)}"
+        val resolvedCover = coverUrl ?: tracks.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl
+        db.beginTransaction()
+        try {
+            val plCv = ContentValues().apply {
+                put("id", id)
+                put("name", clean)
+                put("cover_url", resolvedCover)
+                put("created_at", System.currentTimeMillis())
+            }
+            db.insert("playlists", null, plCv)
+            tracks.forEachIndexed { idx, track ->
+                val cv = ContentValues().apply {
+                    put("playlist_id", id)
+                    put("track_id", track.id)
+                    put("source_id", track.sourceId)
+                    put("title", track.title)
+                    put("artist", track.artist)
+                    put("album", track.album)
+                    put("duration_ms", track.durationMs)
+                    put("cover_url", track.coverUrl)
+                    put("position", idx)
+                }
+                db.insertWithOnConflict("playlist_tracks", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return Playlist(id = id, name = clean, coverUrl = resolvedCover, trackIds = tracks.map { it.id })
+    }
+
+    @Synchronized
     fun renamePlaylist(id: String, name: String) {
-        val cv = ContentValues().apply { put("name", name.trim()) }
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val cv = ContentValues().apply { put("name", clean) }
         db.update("playlists", cv, "id = ?", arrayOf(id))
     }
 
+    @Synchronized
     fun deletePlaylist(id: String) {
         db.delete("playlists", "id = ?", arrayOf(id))
     }
 
+    @Synchronized
     fun listPlaylists(): List<Playlist> {
         val out = mutableListOf<Playlist>()
         db.rawQuery("SELECT id, name, cover_url FROM playlists ORDER BY created_at DESC", null).use { c ->
@@ -88,8 +129,12 @@ class PlaylistDao(
         return out
     }
 
+    @Synchronized
     fun addTrack(playlistId: String, track: Track) {
-        val nextPos = listTracks(playlistId).size
+        val nextPos = db.rawQuery(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?",
+            arrayOf(playlistId),
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
         val cv = ContentValues().apply {
             put("playlist_id", playlistId)
             put("track_id", track.id)
@@ -110,10 +155,12 @@ class PlaylistDao(
         }
     }
 
+    @Synchronized
     fun removeTrack(playlistId: String, trackId: String) {
         db.delete("playlist_tracks", "playlist_id = ? AND track_id = ?", arrayOf(playlistId, trackId))
     }
 
+    @Synchronized
     fun listTracks(playlistId: String): List<Track> {
         val out = mutableListOf<Track>()
         db.rawQuery(
@@ -137,6 +184,7 @@ class PlaylistDao(
         return out
     }
 
+    @Synchronized
     fun close() {
         runCatching { db.close() }
     }

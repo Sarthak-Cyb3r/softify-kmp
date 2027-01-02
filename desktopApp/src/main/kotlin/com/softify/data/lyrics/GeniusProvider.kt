@@ -10,8 +10,8 @@ import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.net.URI
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 /**
  * Strictly matched Genius lyrics fallback (Rust matcher >= 0.68).
@@ -38,6 +38,7 @@ class GeniusProvider(
             for (h in hits.take(6)) {
                 val res = h.jsonObject["result"]?.jsonObject ?: continue
                 val path = res["path"]?.jsonPrimitive?.content ?: continue
+                if (!isSafeGeniusPath(path)) continue
                 val title = res["title"]?.jsonPrimitive?.content.orEmpty()
                 val artist = res["artist_names"]?.jsonPrimitive?.content.orEmpty()
                 val sc = scoreMatch(track, title, artist, 0L, "")
@@ -47,7 +48,7 @@ class GeniusProvider(
                 }
             }
         }
-        val path = bestPath ?: return@runCatching null
+        val path = bestPath?.takeIf(::isSafeGeniusPath) ?: return@runCatching null
         val html = http.get("https://genius.com$path") {
             header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36")
         }.bodyAsText()
@@ -71,4 +72,19 @@ class GeniusProvider(
             providerName = "Genius",
         )
     }.getOrNull()
+
+    internal companion object {
+        fun isSafeGeniusPath(path: String): Boolean {
+            if (!path.startsWith("/") || path.startsWith("//") || path.contains('\\') || path.any { it.code < 0x20 }) {
+                return false
+            }
+            return runCatching {
+                val uri = URI("https://genius.com$path")
+                uri.scheme.equals("https", ignoreCase = true) &&
+                    uri.host.equals("genius.com", ignoreCase = true) &&
+                    uri.userInfo == null &&
+                    uri.port == -1
+            }.getOrDefault(false)
+        }
+    }
 }

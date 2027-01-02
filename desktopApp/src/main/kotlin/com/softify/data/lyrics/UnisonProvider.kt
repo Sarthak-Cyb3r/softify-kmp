@@ -10,7 +10,6 @@ import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 class UnisonProvider(
     private val http: HttpClient,

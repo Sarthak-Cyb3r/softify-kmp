@@ -59,10 +59,11 @@ pub fn normalize_text(s: &str) -> String {
 
 fn variant_tags(title: &str) -> HashSet<&'static str> {
     let lower = normalize_text(title);
+    let padded = format!(" {lower} ");
     VARIANT_MARKERS
         .iter()
         .copied()
-        .filter(|m| lower.split_whitespace().any(|w| w == *m) || lower.contains(m))
+        .filter(|m| padded.contains(&format!(" {m} ")))
         .collect()
 }
 
@@ -334,10 +335,10 @@ impl ProviderRouter {
             score += providers_count.saturating_sub(provider_idx) as f64 * 2.0;
         }
         // Extra penalty for unofficial re-uploads / fan lyric videos / slowed versions
-        if combined.contains("lyrics") && !q_norm.contains("lyrics") {
+        if combined.split_whitespace().any(|w| w == "lyrics") && !q_norm.split_whitespace().any(|w| w == "lyrics") {
             score -= 18.0;
         }
-        if combined.contains("cover") && !q_norm.contains("cover") {
+        if combined.split_whitespace().any(|w| w == "cover") && !q_norm.split_whitespace().any(|w| w == "cover") {
             score -= 30.0;
         }
         score
