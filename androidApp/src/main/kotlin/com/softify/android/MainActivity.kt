@@ -96,97 +96,18 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
 
-        val dbFile = File(filesDir, "softify.db")
-        val autoEqCache = File(filesDir, "autoeq_index.md")
         setContent {
-            val db = remember { SoftifyDatabase(dbFile) }
-            val playlistDao = remember { PlaylistDao(dbFile) }
-            val http = remember { HttpClientFactory.create() }
-            val engine = remember { RustAudioEngine() }
-            val autoEq = remember { AutoEqService(http, autoEqCache) }
-            val updater = remember { GitHubReleaseUpdater(http) }
-            val scoreMatch: (Track, String, String, Long, String) -> Float = { target, title, artists, durMs, album ->
-                engine.matchTrackScore(
-                    target.title, target.artist, target.durationMs, target.album.orEmpty(),
-                    title, artists, durMs, album,
-                )
-            }
-            val ytMusic = remember { YtMusicResolver(http) }
-            val saavn = remember { SaavnResolver(http, scoreMatch) }
-            val monochrome = remember { MonochromeResolver(http) { db.listMonochromeServers() } }
-            val resolver = remember { HybridStreamResolver(monochrome, saavn, ytMusic) }
-            val ytSearch = remember { YtMusicSearchProvider(http) }
-            val saavnSearch = remember { SaavnSearchProvider(http) }
-            val monoSearch = remember { MonochromeSearchProvider(http) { db.listMonochromeServers() } }
-            val ytRadio = remember { YtMusicRadioProvider(http) }
-            val searchEngine = remember {
-                CompositeSearchEngine(
-                    ytSearch = ytSearch::searchTracks,
-                    saavnSearch = saavnSearch::searchTracks,
-                    monochromeSearch = monoSearch::searchTracks,
-                    ytSuggest = ytSearch::suggest,
-                    scoreMatch = scoreMatch,
-                )
-            }
-            val feedback = remember { SessionFeedbackTracker() }
-            val recommendationEngine = remember {
-                RecommendationEngine(
-                    fetchYtRadio = ytRadio::fetchUpNext,
-                    fetchSaavnRadio = saavnSearch::recommendations,
-                    searchCatalog = ytSearch::searchTracks,
-                    feedback = feedback,
-                )
-            }
-            val lrcLib = remember { LrcLibProvider(http) }
-            val simpMusic = remember { SimpMusicProvider(http, lrcLib) }
-            val unison = remember { UnisonProvider(http, lrcLib) }
-            val lyricsPlus = remember { LyricsPlusProvider(http) }
-            val netEase = remember { NetEaseProvider(http, lrcLib, scoreMatch) }
-            val kugou = remember { KugouProvider(http, lrcLib) }
-            val saavnLyrics = remember { SaavnLyricsProvider(http, scoreMatch) }
-            val genius = remember { GeniusProvider(http, scoreMatch) }
-            val lyricsProvider = remember {
-                CompositeLyricsProvider(
-                    syncedProviders = listOf(
-                        lrcLib::fetch,
-                        simpMusic::fetch,
-                        unison::fetch,
-                        lyricsPlus::fetch,
-                        netEase::fetch,
-                        kugou::fetch,
-                    ),
-                    fallbackProviders = listOf(
-                        saavnLyrics::fetch,
-                        genius::fetch,
-                    ),
-                )
-            }
-            val autoplay = remember {
-                AutoplayCoordinator(
-                    fetchRelated = { seed ->
-                        recommendationEngine.generateUpNext(
-                            seed = seed,
-                            history = db.listHistory(30),
-                            likes = db.listLikes(),
-                            desiredCount = 15,
-                        )
-                    },
-                    fetchArtistFallback = { seed -> searchEngine.search(seed.artist, limit = 12).results },
-                )
-            }
-            val controller = remember {
-                SoftifyPlaybackController(
-                    engine = engine,
-                    resolver = resolver,
-                    lyricsProvider = lyricsProvider,
-                    autoplay = autoplay,
-                    db = db,
-                    onTrackSkipped = feedback::recordSkip,
-                    onTrackCompleted = feedback::recordCompletion,
-                ).also {
-                    SoftifyAndroidApp.controller = it
-                }
-            }
+            val app = remember { application as SoftifyApplication }
+            val db = app.db
+            val playlistDao = app.playlistDao
+            val http = app.http
+            val engine = app.engine
+            val autoEq = app.autoEq
+            val updater = app.updater
+            val ytMusic = app.ytMusic
+            val searchEngine = app.searchEngine
+            val recommendationEngine = app.recommendationEngine
+            val controller = app.controller
 
             val state by controller.state.collectAsState()
             val scope = rememberCoroutineScope()

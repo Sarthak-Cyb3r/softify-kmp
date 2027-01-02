@@ -207,6 +207,7 @@ pub struct CpalSink {
     sample_rate: u32,
     channels: u16,
     stop_tx: Option<std::sync::mpsc::Sender<()>>,
+    worker: Option<std::thread::JoinHandle<()>>,
 }
 
 #[cfg(feature = "cpal-out")]
@@ -226,6 +227,7 @@ impl CpalSink {
             sample_rate: cfg.sample_rate().0,
             channels: cfg.channels(),
             stop_tx: None,
+            worker: None,
         })
     }
 }
@@ -259,7 +261,7 @@ impl AudioSink for CpalSink {
         // Dedicated DSP worker thread keeps ALL EQ/8D/Reverb/Limiter math AND stream recovery
         // completely OFF PipeWire's real-time audio callback. The RT callback is 100% wait-free
         // and lock-free: it only pops pre-processed f32 samples from `rt_ring`.
-        std::thread::Builder::new()
+        let worker = std::thread::Builder::new()
             .name("sfy-dsp-out".into())
             .spawn(move || {
                 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -490,11 +492,15 @@ impl AudioSink for CpalSink {
             .recv()
             .map_err(|_| EngineError::Output("cpal dsp thread exited".into()))??;
         self.stop_tx = Some(stop_tx);
+        self.worker = Some(worker);
         Ok(())
     }
     fn stop(&mut self) {
         if let Some(tx) = self.stop_tx.take() {
             let _ = tx.send(());
+        }
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
         }
     }
 }
@@ -596,6 +602,7 @@ impl EngineHandle {
         let lab_state = Arc::new(SharedAudioLabState::new());
         let mix_config = Arc::new(SharedMixConfig::new());
         let track_seq = Arc::new(AtomicU64::new(0));
+        let current_load_id = Arc::new(AtomicU64::new(0));
         let worker_eq = eq_state.clone();
         let worker_spatial = spatial_state.clone();
         let worker_lab = lab_state.clone();
@@ -656,6 +663,8 @@ impl EngineHandle {
                         let lab_for_worker = worker_lab.clone();
                         let mix_for_worker = worker_mix.clone();
                         let seq_for_worker = track_seq.clone();
+                        let load_id = current_load_id.fetch_add(1, Ordering::SeqCst) + 1;
+                        let current_load_for_worker = current_load_id.clone();
                         std::thread::spawn(move || {
                             run_decode_loop(
                                 candidate,
@@ -674,6 +683,8 @@ impl EngineHandle {
                                 mix_for_worker,
                                 queued_next,
                                 seq_for_worker,
+                                load_id,
+                                current_load_for_worker,
                             );
                         });
                     }
@@ -1208,8 +1219,16 @@ fn run_decode_loop(
     mix_config: Arc<SharedMixConfig>,
     queued_next: Arc<Mutex<Option<QueuedTrack>>>,
     track_seq: Arc<AtomicU64>,
+    load_id: u64,
+    current_load_id: Arc<AtomicU64>,
 ) {
-    if stop.load(Ordering::Relaxed) {
+    let snap_is_current = || current_load_id.load(Ordering::SeqCst) == load_id;
+    let send_snap = |f: &mut dyn FnMut(&mut PlaybackSnapshot)| {
+        if current_load_id.load(Ordering::SeqCst) == load_id {
+            snap_tx.send_modify(f);
+        }
+    };
+    if stop.load(Ordering::Relaxed) || !snap_is_current() {
         return;
     }
 
@@ -1217,7 +1236,7 @@ fn run_decode_loop(
         Ok(s) => s,
         Err(e) => {
             if !stop.load(Ordering::Relaxed) {
-                snap_tx.send_modify(|s| {
+                send_snap(&mut |s| {
                     s.status = PlaybackStatus::Error;
                     s.last_error = Some(e.to_string());
                 });
@@ -1242,7 +1261,7 @@ fn run_decode_loop(
         Ok(t) => t,
         Err(e) => {
             if !stop.load(Ordering::Relaxed) {
-                snap_tx.send_modify(|s| {
+                send_snap(&mut |s| {
                     s.status = PlaybackStatus::Error;
                     s.last_error = Some(e);
                 });
@@ -1277,7 +1296,7 @@ fn run_decode_loop(
         lab_state,
     ) {
         if !stop.load(Ordering::Relaxed) {
-            snap_tx.send_modify(|s| {
+            send_snap(&mut |s| {
                 s.status = PlaybackStatus::Error;
                 s.last_error = Some(e.to_string());
             });
@@ -1290,7 +1309,7 @@ fn run_decode_loop(
         return;
     }
 
-    snap_tx.send_modify(|s| {
+    send_snap(&mut |s| {
         s.status = if paused.load(Ordering::Relaxed) {
             PlaybackStatus::Paused
         } else {
@@ -1309,12 +1328,19 @@ fn run_decode_loop(
             let target_ms = seek_ms.load(Ordering::SeqCst);
             if current.seek(target_ms) {
                 seek_flush.store(true, Ordering::SeqCst);
+                // Bounded handshake so CpalSink drains pre-seek samples before post-seek audio enters.
+                for _ in 0..20 {
+                    if !seek_flush.load(Ordering::SeqCst) || stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(2));
+                }
                 skip_old_samples = 0;
                 delivered_samples.store(0, Ordering::SeqCst);
                 base_seek_ms = target_ms;
                 tail_buf.clear();
                 let is_paused = paused.load(Ordering::Relaxed);
-                snap_tx.send_modify(|s| {
+                send_snap(&mut |s| {
                     s.position_ms = target_ms;
                     if !is_paused {
                         s.status = PlaybackStatus::Playing;
@@ -1347,7 +1373,7 @@ fn run_decode_loop(
                         Some(&seek_pending),
                     ) && !stop.load(Ordering::Relaxed)
                     {
-                        snap_tx.send_modify(|s| {
+                        send_snap(&mut |s| {
                             s.status = PlaybackStatus::Error;
                             s.last_error = Some("Audio output device stalled".into());
                         });
@@ -1362,7 +1388,7 @@ fn run_decode_loop(
                         delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
                     let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
                     let cur_dur = current.duration_ms;
-                    snap_tx.send_modify(|s| {
+                    send_snap(&mut |s| {
                         s.position_ms = pos_ms;
                         if cur_dur.is_some() {
                             s.duration_ms = cur_dur;
@@ -1398,7 +1424,7 @@ fn run_decode_loop(
                             // Account for BOTH queued ring samples and buffered crossfade tail so a
                             // clean EOF never triggers a false premature-EOF error & end-of-song loop.
                             if dur_ms > 20_000 && total_decoded_pos_ms + 15_000 < dur_ms {
-                                snap_tx.send_modify(|s| {
+                                send_snap(&mut |s| {
                                     s.status = PlaybackStatus::Error;
                                     s.position_ms = total_decoded_pos_ms;
                                     s.last_error = Some(format!(
@@ -1406,7 +1432,7 @@ fn run_decode_loop(
                                     ));
                                 });
                             } else {
-                                snap_tx.send_modify(|s| {
+                                send_snap(&mut |s| {
                                     s.position_ms = dur_ms;
                                 });
                             }
@@ -1632,7 +1658,7 @@ fn run_decode_loop(
                     base_seek_ms = 0;
 
                     let next_seq = track_seq.fetch_add(1, Ordering::SeqCst) + 1;
-                    snap_tx.send_modify(|s| {
+                    send_snap(&mut |s| {
                         s.status = if paused.load(Ordering::Relaxed) {
                             PlaybackStatus::Paused
                         } else {
@@ -1651,7 +1677,7 @@ fn run_decode_loop(
             }
             Err(e) => {
                 if !stop.load(Ordering::Relaxed) {
-                    snap_tx.send_modify(|s| {
+                    send_snap(&mut |s| {
                         s.status = PlaybackStatus::Error;
                         s.last_error = Some(e);
                     });
@@ -1668,7 +1694,7 @@ fn run_decode_loop(
         let frames_delivered =
             delivered.saturating_sub(skip_old_samples) / out_channels.max(1) as u64;
         let pos_ms = base_seek_ms + (frames_delivered * 1000) / out_rate.max(1) as u64;
-        snap_tx.send_modify(|s| {
+        send_snap(&mut |s| {
             if pos_ms > s.position_ms {
                 s.position_ms = pos_ms;
             }
@@ -1681,7 +1707,7 @@ fn run_decode_loop(
 
     sink.stop();
     if !stop.load(Ordering::Relaxed) {
-        snap_tx.send_modify(|s| {
+        send_snap(&mut |s| {
             if s.status != PlaybackStatus::Error {
                 s.status = PlaybackStatus::Stopped;
             }

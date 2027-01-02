@@ -102,6 +102,21 @@ interface SoftifyNativeLibrary : Library {
         loginRequired: Boolean,
     ): Int
 
+    fun sfy_mpris_start(): Pointer?
+    fun sfy_mpris_update(
+        handle: Pointer,
+        playbackStatus: String,
+        title: String,
+        artist: String,
+        album: String,
+        artUrl: String,
+        trackId: String,
+        lengthMs: Long,
+        positionMs: Long,
+    ): Int
+    fun sfy_mpris_poll_command_json(handle: Pointer): Pointer?
+    fun sfy_mpris_free(handle: Pointer)
+
     companion object {
         fun tryLoad(): SoftifyNativeLibrary? {
             val jnaDir = System.getProperty("jna.library.path")?.trim()?.takeIf { it.isNotEmpty() }

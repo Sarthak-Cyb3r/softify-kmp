@@ -89,6 +89,8 @@ impl Default for SpotifyPublicImporter {
 impl SpotifyPublicImporter {
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(6))
+            .timeout(std::time::Duration::from_secs(15))
             .user_agent(DEFAULT_USER_AGENT)
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());

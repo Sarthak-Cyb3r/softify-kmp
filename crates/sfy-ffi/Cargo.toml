@@ -26,5 +26,4 @@ sfy-prov-ytmusic = { path = "../providers/sfy-prov-ytmusic" }
 sfy-store = { path = "../sfy-store" }
 thiserror.workspace = true
 tokio.workspace = true
-tracing.workspace = true
 uniffi.workspace = true

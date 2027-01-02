@@ -15,7 +15,6 @@ serde.workspace = true
 serde_json.workspace = true
 sfy-domain = { path = "../../sfy-domain" }
 sfy-ports = { path = "../../sfy-ports" }
-tracing.workspace = true
 
 [dev-dependencies]
 sfy-testkit = { path = "../../testing/sfy-testkit" }

@@ -33,11 +33,13 @@ impl Default for SaavnProvider {
 impl SaavnProvider {
     pub fn new() -> Self {
         let client = Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(6))
+            .timeout(std::time::Duration::from_secs(12))
             .user_agent(
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36",
             )
             .build()
-            .expect("reqwest client");
+            .unwrap_or_else(|_| Client::new());
         Self {
             client,
             base_url: DEFAULT_BASE_URL.to_string(),

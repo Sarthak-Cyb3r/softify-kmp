@@ -66,6 +66,7 @@ import com.softify.data.search.YtMusicSearchProvider
 import com.softify.data.search.YtmMoodSection
 import com.softify.data.updater.GitHubReleaseUpdater
 import com.softify.desktop.KeyboardShortcutsDialog
+import com.softify.desktop.MprisCallbacks
 import com.softify.desktop.MprisController
 import com.softify.desktop.PipeWireDeviceProbe
 import com.softify.feature.album.AlbumDetailScreen
@@ -224,6 +225,7 @@ fun main() = application {
 
     Window(
         onCloseRequest = {
+            mpris.close()
             sleepTimer.close()
             controller.close()
             playlistDao.close()
@@ -303,15 +305,43 @@ fun main() = application {
         var menuTrack by remember { mutableStateOf<Track?>(null) }
 
         LaunchedEffect(Unit) {
+            mpris.startCommandLoop(
+                MprisCallbacks(
+                    onPlay = { if (!controller.state.value.isPlaying) controller.togglePlayPause() },
+                    onPause = { if (controller.state.value.isPlaying) controller.togglePlayPause() },
+                    onPlayPause = controller::togglePlayPause,
+                    onNext = controller::skipNext,
+                    onPrevious = controller::skipPrevious,
+                    onStop = { if (controller.state.value.isPlaying) controller.togglePlayPause() },
+                    onSeekOffsetMs = { offset -> controller.seekTo((controller.state.value.positionMs + offset).coerceAtLeast(0L)) },
+                    onSetPositionMs = { pos -> controller.seekTo(pos.coerceAtLeast(0L)) },
+                    onRaise = { java.awt.EventQueue.invokeLater { window.toFront() } },
+                    onQuit = {
+                        mpris.close()
+                        sleepTimer.close()
+                        controller.close()
+                        playlistDao.close()
+                        http.close()
+                        exitApplication()
+                    },
+                ),
+            )
             controller.setOutputDeviceName(PipeWireDeviceProbe.activeSinkName())
             ytmMoodSections = ytMoods.fetchMoodsAndGenres("IN")
+        }
+        LaunchedEffect(state.currentTrack, state.isPlaying, state.positionMs / 1000L, state.durationMs) {
+            mpris.publishNowPlaying(
+                track = state.currentTrack,
+                isPlaying = state.isPlaying,
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+            )
         }
         LaunchedEffect(state.currentTrack, state.likedIds, spotifyOnlyArtwork) {
             val rawLikes = db.listLikes()
             val rawHistory = db.listHistory()
             likes = rawLikes.map(spotifyArtwork::applyCached)
             history = rawHistory.map(spotifyArtwork::applyCached)
-            mpris.publishNowPlaying(state.currentTrack, state.isPlaying)
             if (rawHistory.any { !SpotifyArtworkResolver.isSpotifyCoverUrl(spotifyArtwork.applyCached(it).coverUrl) }) {
                 spotifyArtwork.enrichTracksProgressive(rawHistory, maxLookups = 16) { updated ->
                     history = updated

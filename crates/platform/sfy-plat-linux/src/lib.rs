@@ -246,7 +246,7 @@ pub struct MprisHandle {
 impl MprisHandle {
     pub async fn update(&self, next: MprisState) {
         let (status_changed, metadata_changed, seeked, next_pos) = {
-            let mut guard = self.state.lock().unwrap();
+            let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let status_changed = guard.playback_status != next.playback_status;
             let metadata_changed = guard.title != next.title
                 || guard.artist != next.artist
@@ -254,7 +254,7 @@ impl MprisHandle {
                 || guard.art_url != next.art_url
                 || guard.track_id != next.track_id
                 || guard.length_micros != next.length_micros;
-            let pos_delta = (guard.position_micros - next.position_micros).abs();
+            let pos_delta = guard.position_micros.abs_diff(next.position_micros);
             let seeked = !metadata_changed && pos_delta > 2_000_000;
             let next_pos = next.position_micros;
             *guard = next;
@@ -309,6 +309,12 @@ pub async fn start_mpris(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sanitize_track_object_path_strips_invalid_chars() {
+        assert_eq!(sanitize_track_object_path("yt:abc_123-45"), "/org/mpris/MediaPlayer2/Track/ytabc12345");
+        assert_eq!(sanitize_track_object_path("///---"), "/org/mpris/MediaPlayer2/Track/none");
+    }
 
     #[test]
     fn xdg_paths_resolve_cleanly() {

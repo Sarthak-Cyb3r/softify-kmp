@@ -37,11 +37,13 @@ impl Default for YtMusicProvider {
 impl YtMusicProvider {
     pub fn new(config: YtMusicConfig) -> Self {
         let client = Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(6))
+            .timeout(std::time::Duration::from_secs(12))
             .user_agent(
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36",
             )
             .build()
-            .expect("reqwest client");
+            .unwrap_or_else(|_| Client::new());
         Self {
             client,
             config,
@@ -661,7 +663,7 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
     let vid = video_id.to_string();
     tokio::task::spawn_blocking(move || {
         let watch_url = format!("https://music.youtube.com/watch?v={vid}");
-        let output = std::process::Command::new("yt-dlp")
+        let mut child = std::process::Command::new("yt-dlp")
             .args([
                 "-f",
                 "140/251/bestaudio[ext=m4a]/bestaudio[acodec=opus]/bestaudio",
@@ -671,12 +673,33 @@ async fn resolve_via_ytdlp(video_id: &str) -> Result<Vec<StreamCandidate>, Provi
                 "--no-warnings",
                 &watch_url,
             ])
-            .output()
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
             .map_err(|_| ProviderError::Blocked)?;
-        if !output.status.success() {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(st)) => break st,
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(ProviderError::Blocked);
+                }
+            }
+        };
+        if !status.success() {
             return Err(ProviderError::Blocked);
         }
-        let raw = String::from_utf8_lossy(&output.stdout);
+        let mut stdout = Vec::new();
+        if let Some(mut out) = child.stdout.take() {
+            use std::io::Read;
+            let _ = out.take(64 * 1024).read_to_end(&mut stdout);
+        }
+        let raw = String::from_utf8_lossy(&stdout);
         let line = raw.lines().next().unwrap_or_default();
         let parts: Vec<&str> = line.trim().split('\t').collect();
         if parts.len() < 5 {

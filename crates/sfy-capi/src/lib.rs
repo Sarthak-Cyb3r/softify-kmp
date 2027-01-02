@@ -27,6 +27,11 @@ use tokio::runtime::Runtime;
 mod backend_api;
 pub use backend_api::*;
 
+#[cfg(target_os = "linux")]
+mod mpris_api;
+#[cfg(target_os = "linux")]
+pub use mpris_api::*;
+
 /// RangeFetcher supporting both local files (`file://` or `/abs/path`) and HTTP/HTTPS streams.
 struct HybridRangeFetcher {
     http: ReqwestRangeFetcher,
@@ -137,7 +142,7 @@ pub(crate) fn guard_ptr<T, F: FnOnce() -> *mut T>(f: F) -> *mut T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(ptr::null_mut())
 }
 
-fn guard_int<F: FnOnce() -> c_int>(f: F) -> c_int {
+pub(crate) fn guard_int<F: FnOnce() -> c_int>(f: F) -> c_int {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(-1)
 }
 

@@ -1506,9 +1506,31 @@ impl LyricsService {
     }
 
     async fn fetch_from_sources(&self, meta: &TrackMeta) -> Option<LyricsDocument> {
+        let mut set = tokio::task::JoinSet::new();
+        for (idx, src) in self.sources.iter().cloned().enumerate() {
+            let m = meta.clone();
+            set.spawn(async move {
+                let res = tokio::time::timeout(std::time::Duration::from_secs(6), src.fetch(&m)).await;
+                (idx, src.id(), res)
+            });
+        }
+        let mut results: Vec<(usize, Result<Option<LyricsCandidate>, LyricsError>)> =
+            Vec::with_capacity(self.sources.len());
+        while let Some(joined) = set.join_next().await {
+            if let Ok((idx, src_id, res)) = joined {
+                match res {
+                    Ok(inner) => results.push((idx, inner)),
+                    Err(_) => {
+                        tracing::debug!(source = src_id, "lyrics source timed out");
+                    }
+                }
+            }
+        }
+        results.sort_by_key(|(idx, _)| *idx);
+
         let mut plain_fallback: Option<LyricsDocument> = None;
-        for src in &self.sources {
-            match src.fetch(meta).await {
+        for (_, outcome) in results {
+            match outcome {
                 Ok(Some(cand)) => {
                     let mut synced_lrc = cand.synced_lrc.clone();
                     let mut lines = synced_lrc.as_deref().map(parse_lrc).unwrap_or_default();
@@ -1577,7 +1599,7 @@ impl LyricsService {
                 }
                 Ok(None) => continue,
                 Err(err) => {
-                    tracing::debug!(source = src.id(), error = %err, "lyrics source failed");
+                    tracing::debug!(error = %err, "lyrics source failed");
                     continue;
                 }
             }

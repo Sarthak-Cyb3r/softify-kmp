@@ -11,6 +11,7 @@ import com.softify.data.lyrics.CompositeLyricsProvider
 import com.softify.data.lyrics.GeniusProvider
 import com.softify.data.resolvers.YtDlpDesktopResolver
 import com.softify.data.search.CompositeSearchEngine
+import com.softify.desktop.MprisController
 import com.softify.playback.SleepTimerController
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -177,5 +178,15 @@ class AuditRegressionTest {
         val mapped = RustAudioEngine.mapEq10To14(listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY))
         assertEquals(14, mapped.size)
         assertTrue(mapped.all { it.isFinite() && it in -12f..12f })
+    }
+
+    @Test
+    fun mprisControllerNoOpsSafelyWithoutNativeLib() {
+        val mpris = MprisController(lib = null)
+        assertFalse(mpris.isAvailable)
+        val t = Track("yt_abc", "abc", "Kesariya", "Arijit Singh", durationMs = 268_000L)
+        mpris.publishNowPlaying(t, isPlaying = true, positionMs = 1_000L, durationMs = 268_000L)
+        mpris.publishNowPlaying(t, isPlaying = false, positionMs = 1_200L, durationMs = 268_000L)
+        mpris.close()
     }
 }
