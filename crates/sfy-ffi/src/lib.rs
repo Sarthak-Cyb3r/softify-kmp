@@ -120,7 +120,7 @@ pub trait CoreEventListener: Send + Sync {
 pub struct SoftifyCore {
     runtime: Runtime,
     app: Arc<SoftifyApp>,
-    listener: Arc<Mutex<Option<Box<dyn CoreEventListener>>>>,
+    listener: Arc<Mutex<Option<Arc<dyn CoreEventListener>>>>,
 }
 
 fn to_ffi_track(t: &TrackMeta) -> FfiTrack {
