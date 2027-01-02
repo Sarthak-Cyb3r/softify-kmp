@@ -29,6 +29,7 @@ class AutoplayCoordinatorAdversarialTest {
 
         val a = async { coord.fetchNextTracks(t1, listOf(t1)) }
         val b = async { coord.fetchNextTracks(t1, listOf(t1)) }
+        testScheduler.runCurrent()
         gate.complete(listOf(t2))
 
         assertEquals(listOf("2"), a.await().map { it.id })
