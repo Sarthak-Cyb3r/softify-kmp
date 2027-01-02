@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -164,13 +165,45 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(selectedMood, history.firstOrNull()?.id, likes.size) {
                 isLoadingRecs = true
-                homeRecommendations = recommendationEngine.generateHomeFeed(
-                    mood = selectedMood,
-                    history = history,
-                    likes = likes,
-                    desiredCount = 18,
-                )
-                isLoadingRecs = false
+                try {
+                    homeRecommendations = recommendationEngine.generateHomeFeed(
+                        mood = selectedMood,
+                        history = history,
+                        likes = likes,
+                        desiredCount = 18,
+                    )
+                } catch (_: Exception) {
+                    homeRecommendations = emptyList()
+                } finally {
+                    isLoadingRecs = false
+                }
+            }
+
+            // Priority Android system Back / predictive Back stack
+            BackHandler(
+                enabled = menuTrack != null ||
+                    playlistPickerTrack != null ||
+                    showWrapped ||
+                    showCarMode ||
+                    showScreensaver ||
+                    showFullPlayer ||
+                    openPlaylist != null ||
+                    openArtist != null ||
+                    openAlbum != null ||
+                    tab != MobileTab.HOME,
+            ) {
+                when {
+                    menuTrack != null -> menuTrack = null
+                    playlistPickerTrack != null -> playlistPickerTrack = null
+                    showWrapped -> showWrapped = false
+                    showCarMode -> showCarMode = false
+                    showScreensaver -> showScreensaver = false
+                    showFullPlayer -> showFullPlayer = false
+                    openPlaylist != null -> openPlaylist = null
+                    openArtist != null -> openArtist = null
+                    openAlbum != null -> openAlbum = null
+                    tab != MobileTab.HOME -> tab = MobileTab.HOME
+                }
             }
 
             SoftifyTheme(auroraGlass = auroraGlass) {
@@ -212,12 +245,16 @@ class MainActivity : ComponentActivity() {
                         onViewArtist = { artist ->
                             menuTrack = null
                             openArtist = artist
-                            scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                            scope.launch {
+                                artistTracks = runCatching { ytMusic.search(artist, limit = 20) }.getOrDefault(emptyList())
+                            }
                         },
                         onViewAlbum = { album, artist ->
                             menuTrack = null
                             openAlbum = album to artist
-                            scope.launch { albumTracks = ytMusic.search("$album $artist", limit = 20) }
+                            scope.launch {
+                                albumTracks = runCatching { ytMusic.search("$album $artist", limit = 20) }.getOrDefault(emptyList())
+                            }
                         },
                         onOpenAudioLab = {
                             menuTrack = null
@@ -256,12 +293,16 @@ class MainActivity : ComponentActivity() {
                         onOpenArtist = { artist ->
                             showFullPlayer = false
                             openArtist = artist
-                            scope.launch { artistTracks = ytMusic.search(artist, limit = 20) }
+                            scope.launch {
+                                artistTracks = runCatching { ytMusic.search(artist, limit = 20) }.getOrDefault(emptyList())
+                            }
                         },
                         onOpenAlbum = { album, artist ->
                             showFullPlayer = false
                             openAlbum = album to artist
-                            scope.launch { albumTracks = ytMusic.search("$album $artist", limit = 20) }
+                            scope.launch {
+                                albumTracks = runCatching { ytMusic.search("$album $artist", limit = 20) }.getOrDefault(emptyList())
+                            }
                         },
                         onQueueJumpTo = controller::jumpToQueueIndex,
                         onQueueReorder = controller::reorderQueue,
@@ -312,7 +353,9 @@ class MainActivity : ComponentActivity() {
                                     onTrackMenu = { menuTrack = it },
                                     onOpenArtist = { artist ->
                                         openArtist = artist
-                                        scope.launch { artistTracks = searchEngine.search(artist, limit = 20).results }
+                                        scope.launch {
+                                            artistTracks = runCatching { searchEngine.search(artist, limit = 20).results }.getOrDefault(emptyList())
+                                        }
                                     },
                                     recommendedTracks = homeRecommendations,
                                     isLoadingRecommendations = isLoadingRecs,
@@ -326,7 +369,9 @@ class MainActivity : ComponentActivity() {
                                         if (q.length < 2) {
                                             searchSuggestions = emptyList()
                                         } else {
-                                            scope.launch { searchSuggestions = searchEngine.suggest(q, limit = 6) }
+                                            scope.launch {
+                                                searchSuggestions = runCatching { searchEngine.suggest(q, limit = 6) }.getOrDefault(emptyList())
+                                            }
                                         }
                                     },
                                     onClearHistory = {
@@ -339,8 +384,13 @@ class MainActivity : ComponentActivity() {
                                         db.setSetting(SearchHistoryStore.SETTINGS_KEY, SearchHistoryStore.encode(updatedHistory))
                                         scope.launch {
                                             isSearching = true
-                                            searchResults = searchEngine.search(q, limit = 30).results
-                                            isSearching = false
+                                            try {
+                                                searchResults = searchEngine.search(q, limit = 30).results
+                                            } catch (_: Exception) {
+                                                searchResults = emptyList()
+                                            } finally {
+                                                isSearching = false
+                                            }
                                         }
                                     },
                                     onPlayTrack = controller::playSingle,

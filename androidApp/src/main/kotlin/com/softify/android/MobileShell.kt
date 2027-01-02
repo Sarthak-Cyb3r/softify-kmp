@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,7 +99,10 @@ fun MobileMiniPlayer(
             .height(64.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(FloatingMiniBg)
-            .clickable { onOpenFullPlayer() },
+            .semantics {
+                contentDescription = "Open player: ${track.title} by ${track.artist}"
+            }
+            .clickable(role = Role.Button) { onOpenFullPlayer() },
     ) {
         Row(
             modifier = Modifier
@@ -146,25 +153,25 @@ fun MobileMiniPlayer(
 
             IconButton(
                 onClick = onTogglePlay,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = PrimaryTextColor,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
 
             IconButton(
                 onClick = onNext,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     tint = PrimaryTextColor,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
         }
@@ -240,15 +247,19 @@ fun MobileBottomNav(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(50))
-                            .clickable(
+                            .semantics { contentDescription = tab.label }
+                            .selectable(
+                                selected = active,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                            ) { onSelect(tab) },
+                                role = Role.Tab,
+                                onClick = { onSelect(tab) },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (active) tab.icon else tab.outlinedIcon(),
-                            contentDescription = tab.label,
+                            contentDescription = null,
                             tint = iconColor,
                             modifier = Modifier.size(25.dp),
                         )
