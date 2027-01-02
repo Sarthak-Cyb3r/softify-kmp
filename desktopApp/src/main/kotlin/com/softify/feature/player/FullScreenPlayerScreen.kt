@@ -626,7 +626,7 @@ private fun TrackMetadataRow(
                         Text(
                             text = codecBadge,
                             color = Color(0xF0FFFFFF),
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.5.sp,
                             maxLines = 1,

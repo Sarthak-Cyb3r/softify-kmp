@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.softify.core.design.LocalReduceMotion
 import com.softify.core.design.SoftifyTokens
 import com.softify.core.model.SyncedLyrics
 import com.softify.data.lyrics.LyricsRomanizer
@@ -403,6 +404,26 @@ private fun InstrumentalDots(
         return
     }
 
+    val reduceMotion = LocalReduceMotion.current
+    if (reduceMotion) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 6.dp),
+        ) {
+            repeat(3) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .alpha(0.72f)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            }
+        }
+        return
+    }
+
     val transition = rememberInfiniteTransition()
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -463,7 +484,7 @@ private fun ProviderBadgePill(
         Text(
             text = label,
             color = Color(0xD8FFFFFF),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.2.sp,
         )

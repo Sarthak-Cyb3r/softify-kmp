@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.softify.core.design.AppTokens
 import com.softify.data.updater.ReleaseUpdate
 import kotlinx.coroutines.launch
 
@@ -82,19 +83,19 @@ private val DotColor = Color(0xFF151518)
 private val WatermarkColor = Color(0xFF0E0E11)
 private val SheetBg = Color(0xFF08080A)
 private val CardBg = Color(0xFF141417)
-private val CardBorder = Color(0xFF202028)
+private val CardBorder = AppTokens.ClassicAmoled.cardBorder
 private val ElevatedBg = Color(0xFF1C1C21)
 private val PillBg = Color(0xFF222228)
 private val TicketBg = Color(0xFF161618)
 private val TicketStripBg = Color(0xFF222226)
 private val AvatarBg = Color(0xFFDADAE0)
 private val TextPrimary = Color(0xFFF5F5F7)
-private val TextSecondary = Color(0xFF9A9AA3)
-private val TextMuted = Color(0xFF63636D)
-private val ToggleTrackOn = Color(0xFF22C55E)
+private val TextSecondary = AppTokens.ClassicAmoled.textSecondary
+private val TextMuted = AppTokens.ClassicAmoled.textMuted
+private val ToggleTrackOn = AppTokens.ClassicAmoled.toggleOn
 private val ToggleTrackOff = Color(0xFF242428)
 private val ToggleThumbOff = Color(0xFF8E8E98)
-private val LiveGreen = Color(0xFF4ADE80)
+private val LiveGreen = AppTokens.ClassicAmoled.statusLive
 private val StatusError = Color(0xFFFB7185)
 
 @Composable

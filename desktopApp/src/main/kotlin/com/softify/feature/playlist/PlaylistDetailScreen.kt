@@ -115,7 +115,7 @@ fun PlaylistDetailScreen(
                             modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(tokens.surfaceElevated),
                         ) {
                             if (!track.coverUrl.isNullOrBlank()) {
-                                AsyncImage(track.coverUrl, track.title, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp))
+                                AsyncImage(com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track.coverUrl), track.title, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp))
                             }
                         }
                         Spacer(Modifier.width(12.dp))

@@ -27,6 +27,8 @@ data class AppTokens(
     val divider: Color,
     val error: Color,
     val statusLive: Color = Color(0xFF4ADE80),
+    val cardBorder: Color = Color(0xFF202028),
+    val toggleOn: Color = Color(0xFF22C55E),
 ) {
     companion object {
         val ClassicAmoled = AppTokens(
@@ -45,10 +47,12 @@ data class AppTokens(
             accentCyan = Color(0xFF60A5FA),
             textPrimary = Color(0xFFF7F7FA),
             textSecondary = Color(0xFF9A9AA3),
-            textMuted = Color(0xFF63636D),
+            textMuted = Color(0xFF82828E),
             divider = Color(0x0EFFFFFF),
             error = Color(0xFFFF453A),
             statusLive = Color(0xFF4ADE80),
+            cardBorder = Color(0xFF202028),
+            toggleOn = Color(0xFF22C55E),
         )
 
         val AuroraGlass = AppTokens(
@@ -67,10 +71,12 @@ data class AppTokens(
             accentCyan = Color(0xFF60A5FA),
             textPrimary = Color(0xFFF7F7FA),
             textSecondary = Color(0xFF9A9AA3),
-            textMuted = Color(0xFF63636D),
+            textMuted = Color(0xFF82828E),
             divider = Color(0x10FFFFFF),
             error = Color(0xFFFF453A),
             statusLive = Color(0xFF4ADE80),
+            cardBorder = Color(0xFF202028),
+            toggleOn = Color(0xFF22C55E),
         )
     }
 }

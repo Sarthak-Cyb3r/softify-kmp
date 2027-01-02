@@ -85,7 +85,7 @@ private val StudioElevated = Color(0xFF1A1A1F)
 private val StudioPill = Color(0xFF1B1B20)
 private val StudioTextPrimary = Color(0xFFF7F7FA)
 private val StudioTextSecondary = Color(0xFF9A9AA3)
-private val StudioTextMuted = Color(0xFF63636D)
+private val StudioTextMuted = Color(0xFF82828E)
 
 private val LibraryTabs = listOf("All", "Liked", "Playlists", "History", "Queue")
 
@@ -1090,7 +1090,7 @@ private fun PlaylistCard(
         ) {
             if (!playlist.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = playlist.coverUrl,
+                    model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(playlist.coverUrl),
                     contentDescription = playlist.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -1173,7 +1173,7 @@ private fun LibraryTrackRow(
         ) {
             if (!track.coverUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = track.coverUrl,
+                    model = com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track.coverUrl),
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

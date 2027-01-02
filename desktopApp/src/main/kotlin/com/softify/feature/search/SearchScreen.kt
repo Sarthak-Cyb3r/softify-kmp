@@ -98,7 +98,7 @@ private val StudioElevated = Color(0xFF1A1A1F)
 private val StudioPill = Color(0xFF1B1B20)
 private val StudioTextPrimary = Color(0xFFF7F7FA)
 private val StudioTextSecondary = Color(0xFF9A9AA3)
-private val StudioTextMuted = Color(0xFF63636D)
+private val StudioTextMuted = Color(0xFF82828E)
 private val StudioLiveGreen = Color(0xFF4ADE80)
 
 private data class CategoryTile(
@@ -852,29 +852,12 @@ private fun MoodGenreTile(
                                 ),
                             ),
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.Start,
-                    ) {
-                        Icon(
-                            imageVector = tile.icon,
-                            contentDescription = null,
-                            tint = Color(0xF0FFFFFF),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = tile.label.uppercase(),
-                            color = Color(0xD9FFFFFF),
-                            fontSize = 6.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Icon(
+                        imageVector = tile.icon,
+                        contentDescription = null,
+                        tint = Color(0xF0FFFFFF),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

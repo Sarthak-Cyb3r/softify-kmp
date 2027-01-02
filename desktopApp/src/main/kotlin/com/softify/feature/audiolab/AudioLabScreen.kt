@@ -102,7 +102,7 @@ internal val LabSheetTopRadius = 28.dp
 internal val LabWireframeStroke = Color(0xFF6B6B78)
 internal val LabTextPrimary = Color(0xFFF5F5F7)
 internal val LabSecondaryText = Color(0xFF9A9AA3)
-internal val LabMutedText = Color(0xFF63636D)
+internal val LabMutedText = Color(0xFF82828E)
 internal val LabTrackOff = Color(0xFF282830)
 internal val LabStatusGreen = Color(0xFF4ADE80)
 internal val LabStatusAmber = Color(0xFFFBBF24)
@@ -298,7 +298,7 @@ fun AudioLabScreen(
                                 ) {}
                             }
                             if (twoCol) {
-                                items(2) { rowIdx ->
+                                items(2, key = { "transition_row_$it" }) { rowIdx ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                                         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1851,7 +1851,7 @@ private fun StatusChip(label: String, active: Boolean) {
         Text(
             text = label,
             color = if (active) LabStatusGreen else LabSecondaryText,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.7.sp,
         )
@@ -2032,7 +2032,7 @@ private fun TransitionOptionCard(
                         Text(
                             text = "ACTIVE",
                             color = LabSheetBg,
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.6.sp,
                         )
@@ -2138,7 +2138,7 @@ private fun SignalPathView(
                         Text(
                             text = "BETA",
                             color = LabStatusAmber,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.6.sp,
                         )

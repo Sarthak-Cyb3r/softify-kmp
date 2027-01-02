@@ -63,7 +63,7 @@ fun AlbumDetailScreen(
                     modifier = Modifier.size(92.dp).clip(RoundedCornerShape(14.dp)).background(tokens.surfaceElevated),
                 ) {
                     if (!coverUrl.isNullOrBlank()) {
-                        AsyncImage(coverUrl, albumTitle, contentScale = ContentScale.Crop, modifier = Modifier.size(92.dp))
+                        AsyncImage(com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(coverUrl), albumTitle, contentScale = ContentScale.Crop, modifier = Modifier.size(92.dp))
                     }
                 }
                 Column(Modifier.weight(1f)) {

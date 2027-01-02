@@ -8,6 +8,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.softify.data.artwork.SpotifyArtworkUrls
 import com.softify.playback.PlaybackUiState
 
 private val FloatingMiniBg = Color(0xFF16161C)
@@ -65,6 +68,13 @@ private val ArtworkPlaceholderBg = Color(0xFF22222A)
 private val PrimaryTextColor = Color(0xFFF5F5F7)
 private val MiniArtistColor = Color(0xFF9A9AA3)
 private val NavInactiveColor = Color(0xFF9A9AA3)
+
+private val PrimaryNavTabs = listOf(
+    MobileTab.HOME,
+    MobileTab.SEARCH,
+    MobileTab.LIBRARY,
+    MobileTab.SETTINGS,
+)
 
 enum class MobileTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
@@ -118,9 +128,10 @@ fun MobileMiniPlayer(
                     .background(ArtworkPlaceholderBg),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!track.coverUrl.isNullOrBlank()) {
+                val coverUrl = track.coverUrl
+                if (!coverUrl.isNullOrBlank()) {
                     AsyncImage(
-                        model = track.coverUrl,
+                        model = SpotifyArtworkUrls.toThumbnailUrl(coverUrl),
                         contentDescription = track.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -183,9 +194,7 @@ fun MobileBottomNav(
     selected: MobileTab,
     onSelect: (MobileTab) -> Unit,
 ) {
-    val navTabs = remember {
-        listOf(MobileTab.HOME, MobileTab.SEARCH, MobileTab.LIBRARY, MobileTab.SETTINGS)
-    }
+    val navTabs = PrimaryNavTabs
     val selectedIndex = navTabs.indexOf(selected)
     val pillSpring = spring<androidx.compose.ui.unit.Dp>(
         dampingRatio = 0.8f,
@@ -264,6 +273,83 @@ fun MobileBottomNav(
                             modifier = Modifier.size(25.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MobileNavigationRail(
+    selected: MobileTab,
+    onSelect: (MobileTab) -> Unit,
+) {
+    val colorSpring = spring<Color>(
+        dampingRatio = 0.8f,
+        stiffness = 300f,
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .padding(start = 12.dp, top = 12.dp, bottom = 8.dp, end = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(76.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(28.dp))
+                .background(FloatingNavBg)
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrimaryNavTabs.forEach { tab ->
+                val active = tab == selected
+                val bgColor by animateColorAsState(
+                    targetValue = if (active) NavIndicatorBg else Color.Transparent,
+                    animationSpec = colorSpring,
+                    label = "railIndicatorColor",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (active) PrimaryTextColor else NavInactiveColor,
+                    animationSpec = colorSpring,
+                    label = "railContentColor",
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(bgColor)
+                        .semantics { contentDescription = tab.label }
+                        .selectable(
+                            selected = active,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = { onSelect(tab) },
+                        )
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = if (active) tab.icon else tab.outlinedIcon(),
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = tab.label,
+                        color = contentColor,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
                 }
             }
         }

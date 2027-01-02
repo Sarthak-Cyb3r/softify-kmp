@@ -178,9 +178,10 @@ fun DesktopSidebar(
             Text(
                 text = "PLAYLISTS",
                 color = tokens.textMuted,
-                fontSize = 10.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.2.sp,
+                maxLines = 1,
             )
             Box(
                 modifier = Modifier
@@ -235,7 +236,7 @@ fun DesktopSidebar(
                     }
                 }
             } else {
-                items(playlists) { pl ->
+                items(playlists, key = { it.id }) { pl ->
                     val rowInteraction = remember { MutableInteractionSource() }
                     val rowHovered by rowInteraction.collectIsHoveredAsState()
                     Row(

@@ -59,17 +59,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.softify.core.design.AppTokens
 import com.softify.core.model.Track
 
-private val StudioCanvas = Color(0xFF000000)
-private val StudioCard = Color(0xFF111114)
-private val StudioElevated = Color(0xFF1A1A1F)
+private val StudioCanvas = AppTokens.ClassicAmoled.background
+private val StudioCard = AppTokens.ClassicAmoled.card
+private val StudioElevated = AppTokens.ClassicAmoled.cardHover
 private val StudioMoodPill = Color(0x33000000)
-private val StudioMenuBg = Color(0xFF1B1B20)
-private val StudioTextPrimary = Color(0xFFF7F7FA)
-private val StudioTextSecondary = Color(0xFF9A9AA3)
-private val StudioTextMuted = Color(0xFF63636D)
-private val StudioLiveGreen = Color(0xFF4ADE80)
+private val StudioMenuBg = AppTokens.ClassicAmoled.surfaceElevated
+private val StudioTextPrimary = AppTokens.ClassicAmoled.textPrimary
+private val StudioTextSecondary = AppTokens.ClassicAmoled.textSecondary
+private val StudioTextMuted = AppTokens.ClassicAmoled.textMuted
+private val StudioLiveGreen = AppTokens.ClassicAmoled.statusLive
 private val StudioFrostedPill = Color(0x2EFFFFFF)
 private val StudioFrostedRim = Color(0x22FFFFFF)
 

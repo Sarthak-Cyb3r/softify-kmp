@@ -506,7 +506,7 @@ private fun NowPlayingCard(
             Text(
                 text = "Playing",
                 color = if (embeddedInPlayer) Color.White else accentColor,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }

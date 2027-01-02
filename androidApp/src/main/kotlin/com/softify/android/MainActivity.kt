@@ -4,16 +4,29 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,8 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.softify.core.database.PlaylistDao
 import com.softify.core.database.SoftifyDatabase
+import com.softify.core.design.LocalReduceMotion
 import com.softify.core.design.SoftifyTheme
 import com.softify.core.model.Playlist
 import com.softify.core.model.Track
@@ -90,6 +106,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
         runCatching { initRustAudio(applicationContext) }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -115,6 +135,7 @@ class MainActivity : ComponentActivity() {
             var tab by remember { mutableStateOf(MobileTab.HOME) }
             var showFullPlayer by remember { mutableStateOf(false) }
             var auroraGlass by remember { mutableStateOf(db.getSetting("aurora_glass") == "true") }
+            var romanizeLyrics by remember { mutableStateOf(db.getSetting("romanize_lyrics") == "true") }
             var selectedMood by remember { mutableStateOf("All") }
             var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
             var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -262,6 +283,24 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+                val reduceMotion = remember {
+                    runCatching {
+                        Settings.Global.getFloat(
+                            applicationContext.contentResolver,
+                            Settings.Global.ANIMATOR_DURATION_SCALE,
+                            1f,
+                        ) == 0f
+                    }.getOrDefault(false)
+                }
+                CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding(),
+                ) {
                 when {
                     showCarMode -> CarModeScreen(
                         state = state,
@@ -309,9 +348,18 @@ class MainActivity : ComponentActivity() {
                         onQueueRemove = controller::removeFromQueue,
                         onQueueShuffleUpcoming = controller::shuffleUpcoming,
                         onQueueClearUpcoming = controller::clearUpcoming,
+                        romanizeLyrics = romanizeLyrics,
                     )
-                    else -> Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f)) {
+                    else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val useNavRail = maxWidth >= 600.dp
+                        val selectTab: (MobileTab) -> Unit = {
+                            openPlaylist = null
+                            openArtist = null
+                            openAlbum = null
+                            tab = it
+                        }
+                        val mainContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                        Box(contentModifier) {
                             val activePlaylist = openPlaylist
                             val activeArtist = openArtist
                             val activeAlbum = openAlbum
@@ -442,26 +490,51 @@ class MainActivity : ComponentActivity() {
                                     onOpenAudioLab = { tab = MobileTab.AUDIO_LAB },
                                     onCheckUpdates = updater::checkLatest,
                                     onOpenWrapped = { showWrapped = true },
+                                    romanizeLyrics = romanizeLyrics,
+                                    onToggleRomanizeLyrics = { enabled ->
+                                        romanizeLyrics = enabled
+                                        db.setSetting("romanize_lyrics", enabled.toString())
+                                    },
                                 )
                             }
                         }
-                        MobileMiniPlayer(
-                            state = state,
-                            onOpenFullPlayer = { showFullPlayer = true },
-                            onTogglePlay = controller::togglePlayPause,
-                            onNext = controller::skipNext,
-                            onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
-                        )
-                        MobileBottomNav(
-                            selected = tab,
-                            onSelect = {
-                                openPlaylist = null
-                                openArtist = null
-                                openAlbum = null
-                                tab = it
-                            },
-                        )
+                        }
+                        if (useNavRail) {
+                            Row(Modifier.fillMaxSize()) {
+                                MobileNavigationRail(
+                                    selected = tab,
+                                    onSelect = selectTab,
+                                )
+                                Column(Modifier.weight(1f).fillMaxHeight()) {
+                                    mainContent(Modifier.weight(1f))
+                                    MobileMiniPlayer(
+                                        state = state,
+                                        onOpenFullPlayer = { showFullPlayer = true },
+                                        onTogglePlay = controller::togglePlayPause,
+                                        onNext = controller::skipNext,
+                                        onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(Modifier.fillMaxSize()) {
+                                mainContent(Modifier.weight(1f))
+                                MobileMiniPlayer(
+                                    state = state,
+                                    onOpenFullPlayer = { showFullPlayer = true },
+                                    onTogglePlay = controller::togglePlayPause,
+                                    onNext = controller::skipNext,
+                                    onToggleLike = { state.currentTrack?.let(controller::toggleLike) },
+                                )
+                                MobileBottomNav(
+                                    selected = tab,
+                                    onSelect = selectTab,
+                                )
+                            }
+                        }
                     }
+                }
+                }
                 }
             }
         }

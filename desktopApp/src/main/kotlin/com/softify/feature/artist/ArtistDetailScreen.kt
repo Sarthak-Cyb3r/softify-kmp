@@ -63,7 +63,7 @@ fun ArtistDetailScreen(
                     modifier = Modifier.size(78.dp).clip(CircleShape).background(tokens.surfaceElevated),
                 ) {
                     if (!heroImageUrl.isNullOrBlank()) {
-                        AsyncImage(heroImageUrl, artistName, contentScale = ContentScale.Crop, modifier = Modifier.size(78.dp))
+                        AsyncImage(com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(heroImageUrl), artistName, contentScale = ContentScale.Crop, modifier = Modifier.size(78.dp))
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -105,7 +105,7 @@ fun ArtistDetailScreen(
                     Text("${idx + 1}", color = tokens.textMuted, fontSize = 12.sp, modifier = Modifier.width(24.dp))
                     Box(modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(tokens.surfaceElevated)) {
                         if (!track.coverUrl.isNullOrBlank()) {
-                            AsyncImage(track.coverUrl, track.title, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp))
+                            AsyncImage(com.softify.data.artwork.SpotifyArtworkUrls.toThumbnailUrl(track.coverUrl), track.title, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp))
                         }
                     }
                     Spacer(Modifier.width(12.dp))

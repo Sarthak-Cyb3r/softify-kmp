@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.softify.core.design.LocalReduceMotion
 import com.softify.core.model.AudioLabConfig
 import kotlin.math.PI
 import kotlin.math.abs
@@ -70,9 +71,10 @@ fun ThreeDSimsCubeCanvas(
     widthPct: Int,
     modifier: Modifier = Modifier.fillMaxWidth().height(148.dp),
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val yaw: Float
     val pulse: Float
-    if (enabled) {
+    if (enabled && !reduceMotion) {
         val transition = rememberInfiniteTransition(label = "three_d_sims_cube")
         val animYaw by transition.animateFloat(
             initialValue = -0.14f,
@@ -94,6 +96,9 @@ fun ThreeDSimsCubeCanvas(
         )
         yaw = animYaw
         pulse = animPulse
+    } else if (reduceMotion) {
+        yaw = 0f
+        pulse = 0.5f
     } else {
         yaw = -0.08f
         pulse = 0f
@@ -176,7 +181,7 @@ fun ThreeDSimsCubeCanvas(
         val spread = (widthPct.coerceIn(0, 100) / 100f).coerceAtLeast(0.28f)
         val alpha = if (enabled) 1f else 0.36f
         val haloPulse = 1f + pulse * 0.22f
-        val drift = if (enabled) sin(pulse * PI.toFloat()) * 3.dp.toPx() else 0f
+        val drift = if (enabled && !reduceMotion) sin(pulse * PI.toFloat()) * 3.dp.toPx() else 0f
 
         data class SpatialOrb(
             val x: Float,

@@ -204,7 +204,7 @@ fun DesktopPlayerBar(
                                 Text(
                                     text = codecBadge,
                                     color = tokens.textSecondary,
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.4.sp,
                                     maxLines = 1,

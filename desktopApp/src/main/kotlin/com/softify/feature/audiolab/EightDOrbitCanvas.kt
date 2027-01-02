@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.softify.core.design.LocalReduceMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -32,9 +33,10 @@ fun EightDOrbitCanvas(
         .fillMaxWidth()
         .height(132.dp),
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val safeHz = speedHz.coerceIn(0.05f, 0.8f)
     val periodMs = (1000f / safeHz).toInt().coerceIn(1200, 20000)
-    val phase = if (enabled) {
+    val phase = if (enabled && !reduceMotion) {
         val transition = rememberInfiniteTransition(label = "eight_d_orbit")
         val animPhase by transition.animateFloat(
             initialValue = 0f,
@@ -73,7 +75,11 @@ fun EightDOrbitCanvas(
         )
 
         // Orbiting spatial source dot
-        val angle = if (enabled) phase - (PI / 3.0).toFloat() else -(PI / 3.0).toFloat()
+        val angle = when {
+            reduceMotion -> -(PI / 2.0).toFloat()
+            enabled -> phase - (PI / 3.0).toFloat()
+            else -> -(PI / 3.0).toFloat()
+        }
         val dotPos = Offset(
             x = center.x + outerR * cos(angle),
             y = center.y + outerR * sin(angle),

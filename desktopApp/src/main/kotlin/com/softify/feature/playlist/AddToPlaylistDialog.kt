@@ -94,7 +94,7 @@ fun AddToPlaylistDialog(
                     modifier = Modifier.heightIn(max = 280.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(playlists) { pl ->
+                    items(playlists, key = { it.id }) { pl ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
