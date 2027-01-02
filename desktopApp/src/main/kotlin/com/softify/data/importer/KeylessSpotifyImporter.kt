@@ -343,7 +343,8 @@ class KeylessSpotifyImporter(
                 val title = data["name"]?.jsonPrimitive?.content?.trim().orEmpty()
                 if (title.isEmpty()) continue
                 val uri = data["uri"]?.jsonPrimitive?.content.orEmpty()
-                val tId = uri.substringAfterLast(':').ifBlank { continue }
+                val tId = uri.substringAfterLast(':')
+                if (tId.isBlank()) continue
                 val artists = data["artists"]?.jsonObject?.get("items")?.jsonArray
                     ?.mapNotNull { it.jsonObject["profile"]?.jsonObject?.get("name")?.jsonPrimitive?.content }
                     ?.joinToString(", ")
