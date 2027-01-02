@@ -220,6 +220,7 @@ fun main() = application {
     val sleepTimer = remember(controller) {
         SleepTimerController(onExpire = controller::pauseForSleepTimer).also { sleepTimerRef = it }
     }
+    var showShortcuts by remember { mutableStateOf(false) }
 
     Window(
         onCloseRequest = {
@@ -298,7 +299,6 @@ fun main() = application {
         var showCarMode by remember { mutableStateOf(false) }
         var showScreensaver by remember { mutableStateOf(false) }
         var showWrapped by remember { mutableStateOf(false) }
-        var showShortcuts by remember { mutableStateOf(false) }
         var playlistPickerTrack by remember { mutableStateOf<Track?>(null) }
         var menuTrack by remember { mutableStateOf<Track?>(null) }
 
